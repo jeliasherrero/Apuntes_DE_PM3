@@ -1,0 +1,39 @@
+# ==== LaTeX: archivos auxiliares y de compilación ====
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv
+*.dvi
+*.ps
+
+# bibliografía / glosario / índice (por si se añaden más adelante)
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+*.idx
+*.ilg
+*.ind
+*.glo
+*.gls
+*.glg
+*.glsdefs
+*.ist
+*.acn
+*.acr
+*.alg
+*.lof
+*.lot
+*.loa
+
+# presentaciones beamer (por si se añaden más adelante)
+*.nav
+*.snm
+*.vrb
+
+# ==== PDF resultante de la compilación ====
+DE_PM3_apuntes.pdf

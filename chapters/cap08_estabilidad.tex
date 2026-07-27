@@ -1,0 +1,146 @@
+\chapter{Estabilidad: lugar de las raíces y diagramas de Bode}
+\label{cap:estabilidad}
+
+\section{Lugar de las raíces}
+
+El \textbf{lugar de las raíces} representa cómo se mueven los polos del sistema \textbf{en lazo
+cerrado} al variar la ganancia $K$ de un regulador proporcional. Para un lazo con realimentación
+unitaria como el de la \cref{fig:lazo-bc-generico},
+
+\begin{equation}
+F_{BC}(s) = \frac{G_{sc}(s)}{1+G_{sc}(s)\,K},
+\end{equation}
+
+donde $G_{sc}$ representa el \emph{sistema completo} (planta, PWM, driver, sensor Hall, y
+cualquier otro elemento incluido dentro del lazo de realimentación). Las raíces del denominador,
+$1+G_{sc}(s)K=0$, son los \textbf{polos del sistema en lazo cerrado}.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw,thick,minimum width=1.4cm,minimum height=0.8cm,font=\small},
+  sum/.style={draw,circle,minimum size=0.5cm,font=\small},>=Triangle]
+\node[sum] (s) {};
+\node[block, right=1cm of s] (k) {$K$};
+\node[block, right=1cm of k] (g) {$G_{sc}$};
+\draw[->] ($(s)+(-1.3,0)$) -- node[above,font=\small]{consigna} (s);
+\draw[->] (s) -- (k);
+\draw[->] (k) -- (g);
+\draw[->] (g) -- ++(1.3,0) node[right,font=\small]{$z$};
+\draw[->] (g.east) ++(1.3,0) -- ++(0,-1) -| (s.south);
+\end{tikzpicture}
+\caption{Lazo de realimentación unitaria con ganancia proporcional $K$.}
+\label{fig:lazo-bc-generico}
+\end{figure}
+
+\begin{notabox}
+Si $K$ aumenta progresivamente, el sistema en lazo cerrado se vuelve \textbf{más rápido}, pero
+tiende a \textbf{sobreoscilar}, y puede llegar a \textbf{inestabilizarse} si alguno de los polos
+cruza al semiplano derecho. Cuando se quieren comparar dos estructuras de control distintas, es
+importante incluir el propio regulador dentro de $G_{sc}$ antes de trazar el lugar de las
+raíces, para que la comparación sea justa.
+\end{notabox}
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle]
+\draw[->] (-0.3,0) -- (3.6,0) node[right,font=\small]{Re};
+\draw[->] (1.8,-1.4) -- (1.8,1.4) node[above,font=\small]{Im};
+\draw[thick,blue] (0.6,0) to[out=90,in=180] (1.8,0.9);
+\draw[thick,blue] (0.6,0) to[out=-90,in=180] (1.8,-0.9);
+\draw[thick,blue,->] (1.8,0.9) to[out=0,in=100] (2.8,0.2);
+\draw[thick,blue,->] (1.8,-0.9) to[out=0,in=-100] (2.8,-0.2);
+\node at (0.6,0) {$\times$};
+\node at (2.6,0) {$\times$};
+\node[below,font=\scriptsize] at (1.8,-1.6) {Al aumentar $K$, los polos se separan del eje real
+y pueden acercarse al eje imaginario.};
+\end{tikzpicture}
+\end{center}
+
+\section{Diagramas de Bode: condición de estabilidad}
+
+El diagrama de Bode de la \FdT{} en lazo abierto, $G(j\omega)H(j\omega)$, permite predecir la
+estabilidad en lazo cerrado \textbf{sin necesidad de calcular los polos}. La condición de
+oscilación sostenida en lazo cerrado es
+
+\begin{equation}
+1+G(s)H(s)=0 \;\Longleftrightarrow\; G(s)H(s)=-1
+\;\Longleftrightarrow\;
+\begin{cases}
+|G(j\omega)H(j\omega)| = 1 \ (0\,\mathrm{dB}) \\
+\arg\big(G(j\omega)H(j\omega)\big) = -180^\circ
+\end{cases}
+\end{equation}
+
+Se definen así dos \textbf{márgenes de estabilidad}:
+
+\begin{defbox}[title={Márgenes de fase y de ganancia}]
+\begin{itemize}[nosep]
+  \item \textbf{Margen de fase} $M_f$: lo que le falta a la fase, medida en la frecuencia de
+  cruce de ganancia (donde $|G|=0\,\mathrm{dB}$), para llegar a $-180^\circ$.
+  \item \textbf{Margen de ganancia} $M_g$: lo que le falta a la ganancia, medida en la
+  frecuencia de cruce de fase (donde la fase vale $-180^\circ$), para llegar a $0\,\mathrm{dB}$.
+\end{itemize}
+Para que el sistema en lazo cerrado sea \textbf{estable} se necesita
+\begin{equation}
+M_f>0 \qquad\text{y}\qquad M_g>0.
+\end{equation}
+Como regla práctica de diseño se recomienda un margen de fase \(M_f>60^\circ\), que da un buen
+compromiso entre velocidad de respuesta y amortiguamiento (poco sobreimpulso).
+\end{defbox}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=5.8cm,height=4cm,xlabel={$\omega$},ylabel={$|G|$ (dB)},
+  xtick=\empty, ytick={0},yticklabels={0 dB}, axis lines=middle,
+  ymin=-2,ymax=3, xmin=0,xmax=4]
+\addplot[thick,domain=0.2:4,samples=60,blue] {2.6-1.3*ln(x+1)};
+\end{axis}
+\end{tikzpicture}
+\hfill
+\begin{tikzpicture}
+\begin{axis}[width=5.8cm,height=4cm,xlabel={$\omega$},ylabel={fase},
+  xtick=\empty, ytick={-1,-2,-3},yticklabels={$-90^\circ$,$-180^\circ$,$-270^\circ$},
+  axis lines=middle, ymin=-3.3,ymax=0.3, xmin=0,xmax=4]
+\addplot[thick,domain=0.2:4,samples=60,red] {-0.15-2.5/(1+exp(-1.6*(x-2.3)))};
+\draw[dashed] (axis cs:0,-2) -- (axis cs:4,-2);
+\end{axis}
+\end{tikzpicture}
+\caption{Caso estable: la frecuencia de cruce de ganancia (0\,dB) es \textbf{menor} que la
+frecuencia de cruce de fase ($-180^\circ$), de modo que $M_f>0$ y $M_g>0$.}
+\end{figure}
+
+\begin{notabox}[title={Dos configuraciones posibles del Bode}]
+\begin{enumerate}[nosep]
+  \item Si la frecuencia de cruce de \textbf{ganancia} (0\,dB) queda \textbf{antes} (a menor
+  $\omega$) que la de cruce de \textbf{fase} ($-180^\circ$): $M_f>0$, $M_g>0$ $\Rightarrow$
+  sistema \textbf{estable} en lazo cerrado.
+  \item Si ocurre al revés --- la fase ya ha cruzado $-180^\circ$ antes de que la ganancia cruce
+  0\,dB ---: $M_f<0$, $M_g<0$ $\Rightarrow$ sistema \textbf{inestable} en lazo cerrado.
+\end{enumerate}
+En el segundo caso, una solución simple es \textbf{bajar la ganancia $K$}, lo que desplaza toda
+la curva $|G|$ hacia abajo sin afectar a la fase, adelantando la frecuencia de cruce de ganancia
+hasta situarla antes que la de cruce de fase.
+\end{notabox}
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle]
+\begin{axis}[width=6.4cm,height=4cm, xlabel={$\omega$}, ylabel={$|G|$ (dB)},
+ axis lines=middle, xtick=\empty, ytick={0}, yticklabels={0 dB}, ymin=-2,ymax=3,xmin=0,xmax=4]
+\addplot[thick,domain=0.2:4,samples=60,blue] {2.4-0.9*ln(x+1)};
+\addplot[thick,dashed,domain=0.2:4,samples=60,blue!50] {1.0-0.9*ln(x+1)};
+\draw[->,thick] (axis cs:1.6,1.4) -- (axis cs:1.6,0.1) node[midway,right,font=\scriptsize]{bajar $K$};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\section{Un caso particular: la estabilidad marginal del flotador}
+
+Recordando el \cref{cap:modelado}: un sistema como el flotador, con un polo en el origen
+(integrador puro) además de un polo real estable, es \textbf{marginalmente estable} en lazo
+abierto. En su Bode, la fase tiende asintóticamente a $-90^\circ$ o más allá según el número de
+polos adicionales, y hay que prestar especial atención a dónde cae la frecuencia de cruce de
+ganancia: incluso un sistema teóricamente estable en el modelo lineal puede comportarse de
+forma muy distinta en la simulación en lazo abierto si se le excita mucho o poco, porque la
+parte lineal del modelo no recoge, por sí sola, las saturaciones físicas reales del sistema
+(nivel máximo y mínimo del depósito, por ejemplo).

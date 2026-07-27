@@ -1,0 +1,969 @@
+\chapter{Modelado de sistemas dinámicos y sensores}
+\label{cap:modelado}
+
+\section{Del sistema físico al modelo matemático}
+
+El punto de partida de cualquier diseño de control es un \textbf{modelo} que describa, con la
+precisión suficiente, la dinámica del sistema físico. Ese modelo se obtiene a partir de las
+leyes físicas involucradas y, en general, admite dos representaciones equivalentes: en el
+dominio del tiempo, como un sistema de ecuaciones diferenciales en variables de estado,
+
+\begin{equation}
+\dot{\mathbf{x}}(t) = A(t)\,\mathbf{x}(t) + B(t)\,\mathbf{u}(t),
+\end{equation}
+
+o en el dominio de Laplace (dominio complejo $s$), como una \FdT{} que relaciona la entrada
+(la variable manipulada, por ejemplo la corriente $I$ de una bobina) con la salida (la variable
+física controlada, por ejemplo una posición $Z$):
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=2.4cm, minimum height=1cm, align=center, font=\small},
+  >=Triangle]
+\node[block] (sys) {$F(s)$};
+\draw[->] ($(sys)+(-2,0)$) -- node[above,font=\small]{$I(s)$} (sys);
+\draw[->] (sys) -- ++(2,0) node[right,font=\small]{$Z(s)$};
+\end{tikzpicture}
+\end{center}
+
+\begin{equation}
+F(s) = \frac{Z(s)}{I(s)}.
+\end{equation}
+
+\begin{ejbox}[title={El levitador magnético}]
+Un cuerpo ferromagnético se mantiene suspendido mediante la fuerza que ejerce el campo
+magnético de una bobina. A partir de las ecuaciones de Maxwell, simplificadas al circuito
+magnético equivalente, la fuerza sobre el cuerpo resulta aproximadamente
+
+\begin{equation}
+F = k_1\left(\frac{I+K_0}{Z_H - Z}\right)^{2},
+\label{eq:levitador-fuerza}
+\end{equation}
+
+donde $I$ es la corriente por la bobina, $Z$ la posición del cuerpo y $Z_H$ la posición del
+propio sensor Hall que mide $Z$. Nótese que, para una misma corriente $I$, cuanto mayor es la
+distancia $Z$ menor es la fuerza disponible. Esta expresión es claramente \textbf{no lineal}
+(aparecen $I^2$ y $1/Z^2$), de modo que el control se diseña habitualmente en \emph{pequeña
+señal}, es decir, linealizando en torno a un punto de trabajo y acotando la zona en la que el
+sistema debe operar (\emph{zona de trabajo acotada}). Esto es razonable porque las técnicas de
+control lineal están mucho más maduras que las de control no lineal.
+\end{ejbox}
+
+\subsection{Obtención práctica de $K_0$ y $k_1$}
+
+El fabricante no proporciona $K_0$ ni $k_1$: hay que obtenerlos \textbf{experimentalmente}, y
+conviene hacerlo con \textbf{medidas estáticas} (el cuerpo en reposo), antes incluso de cerrar
+ningún lazo de control. Para ello es cómodo escribir el hueco de aire --- el denominador de la
+\cref{eq:levitador-fuerza} --- como $D_r+z$, donde $D_r$ es una distancia de referencia que se
+mide \textbf{directamente} (con una regla o un calibre) con el electroimán apagado ($I=0$), y
+$z$ es el desplazamiento que a partir de ahí registra el sensor Hall: por construcción,
+$z=0$ cuando $I=0$.
+
+\begin{ejbox}[title={Calibración experimental de $K_0$ y $k_1$}]
+En reposo, la fuerza magnética iguala al peso, $F=mg$:
+
+\begin{equation}
+k_1\left(\frac{I+K_0}{D_r+z}\right)^{2} = mg
+\;\Longrightarrow\;
+I+K_0 = \sqrt{\frac{mg}{k_1}}\,(D_r+z).
+\label{eq:levitador-equilibrio}
+\end{equation}
+
+Con $I=0$ el cuerpo se queda, por definición, en la posición de referencia ($z=0$), de modo que
+la \cref{eq:levitador-equilibrio} da
+
+\begin{equation}
+K_0 = \sqrt{\frac{mg}{k_1}}\,D_r,
+\end{equation}
+
+relación que se cumple \textbf{siempre}, sea cual sea el valor --- todavía desconocido --- de
+$k_1$. Sustituyéndola de vuelta en la \cref{eq:levitador-equilibrio} se cancela $D_r$ y queda una
+relación \textbf{lineal} entre la corriente y la posición:
+
+\begin{equation}
+I = \sqrt{\frac{mg}{k_1}}\;z.
+\label{eq:levitador-lineal}
+\end{equation}
+\end{ejbox}
+
+De la \cref{eq:levitador-lineal} sale directamente el procedimiento de calibración:
+
+\begin{enumerate}[nosep]
+  \item medir la masa $m$ del cuerpo (báscula) y la distancia de referencia $D_r$ (regla o
+  calibre, con $I=0$);
+  \item para varios valores de $I$, dejar que el cuerpo alcance su nueva posición de equilibrio
+  y medir $z$ con el sensor Hall (respecto a la referencia anterior);
+  \item ajustar por mínimos cuadrados una recta $z = a\,I+b$ a los pares $(I,z)$ medidos.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=6.5cm,height=4.2cm,xlabel={$I$},ylabel={$z$},xtick=\empty,ytick=\empty,
+  axis lines=left]
+\addplot[only marks,mark=*,mark size=1.3pt] coordinates {(0.3,0.5) (0.8,1.3) (1.3,2.0)
+  (1.8,2.6) (2.3,3.5) (2.7,4.0)};
+\addplot[thick,domain=0:3,samples=2] {1.45*x+0.05};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{notabox}
+El término independiente $b$ del ajuste debe salir \textbf{cero, o muy pequeño}: es precisamente
+el punto $(I,z)=(0,0)$ que se ha fijado por construcción al medir la referencia $D_r$. Si $b$
+resulta apreciable, es señal de que algo del montaje (la propia $D_r$, el cero del sensor
+Hall\dots) no se ha medido con suficiente cuidado.
+\end{notabox}
+
+\begin{resultbox}[De la pendiente del ajuste a los parámetros del modelo]
+Comparando $z=aI+b$ con la \cref{eq:levitador-lineal} (que despejada es $I=z/a$, luego
+$a=\sqrt{k_1/(mg)}$),
+
+\begin{equation}
+k_1 = m\,g\,a^{2}, \qquad K_0 = \frac{D_r}{a}.
+\end{equation}
+\end{resultbox}
+
+Combinando la ecuación mecánica (segunda ley de Newton) con la ecuación de la fuerza magnética
+se obtiene un modelo de la forma
+
+\begin{equation}
+\dot{\mathbf{x}}(t) = A(t)\,\mathbf{x}(t) + B(t)\,\mathbf{u}(t) - B\cdot z,
+\end{equation}
+
+en el que aparece de forma explícita el peso del cuerpo (aceleración de la gravedad) como una
+perturbación constante. Un aspecto importante del modelado es que \textbf{el modelo delimita
+las conclusiones que se pueden extraer}: si un sistema resulta inestable en el modelo, no se
+puede saber, únicamente a partir de la simulación, si esa inestabilidad se debe a una falta de
+precisión en los parámetros del modelo o a un error en el propio diseño del control.
+
+\section{Rozamiento y perturbaciones no medibles}
+
+En la parte mecánica de un sistema electromecánico aparecen, típicamente, dos tipos de
+rozamiento:
+
+\begin{itemize}[nosep]
+  \item \textbf{Rozamiento viscoso}, proporcional a la velocidad, que se incorpora al modelo
+  lineal como un término adicional en la ecuación de estado. Su coeficiente no suele conocerse
+  \emph{a priori} y debe caracterizarse experimentalmente.
+  \item \textbf{Rozamiento seco} (estático), que domina quando se ejerce una fuerza pequeña: si
+  la fuerza aplicada es insuficiente, el cuerpo sencillamente no se mueve. El rozamiento seco es
+  intrínsecamente no lineal y no puede añadirse como un término lineal más en $\dot{\mathbf{x}}$.
+\end{itemize}
+
+\begin{equation}
+\dot{\mathbf{x}} = A\mathbf{x} + B\mathbf{u} - B\dot{z} + B_p F_r,
+\end{equation}
+
+donde $F_r$ representa la fuerza de rozamiento seco. Como esta fuerza \textbf{no se puede
+medir} directamente, si el control no incluye ningún mecanismo que la compense aparecerá un
+error en régimen permanente. La solución habitual es \textbf{estimarla}, tratándola como una
+perturbación reconstruida mediante un observador, en lugar de intentar medirla.
+
+\begin{notabox}
+La parte mecánica de un sistema electromecánico es, en general, la que domina la dinámica lenta
+del conjunto (es el elemento que ``más lastra''), por lo que conviene vigilarla especialmente al
+simplificar el modelo.
+\end{notabox}
+
+\section{La cadena de medida}
+
+Para cerrar cualquier lazo de control hace falta llevar la variable física que se quiere
+controlar (posición, temperatura\ldots) hasta una entrada digital del microcontrolador. A la
+sucesión de bloques que realiza esa tarea se la llama \textbf{cadena de medida}:
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=2.3cm, minimum height=0.9cm, align=center, font=\small},
+  >=Triangle]
+\node[block] (transductor) {Transductor\\/ sensor};
+\node[block, right=0.9cm of transductor] (acond) {Acondicionamiento};
+\node[block, right=0.9cm of acond] (adc) {ADC};
+\draw[->] ($(transductor)+(-2.4,0)$) -- (transductor);
+\node[above,font=\scriptsize] at ($(transductor)+(-2.4,0.15)$) {magnitud física};
+\draw[->] (transductor) -- (acond);
+\draw[->] (acond) -- (adc);
+\draw[->] (adc) -- ++(1.3,0) node[right,font=\small]{$y_k$};
+\end{tikzpicture}
+\end{center}
+
+\begin{defbox}[title={Elementos de la cadena de medida}]
+\begin{itemize}[nosep]
+  \item \textbf{Transductor / sensor}: convierte la magnitud física en una señal eléctrica
+  (tensión, corriente, resistencia\ldots). Puede ser \textbf{activo} (genera la señal por sí
+  mismo, sin alimentación externa --- por ejemplo, un termopar) o \textbf{pasivo} (necesita
+  alimentación externa --- por ejemplo, el sensor Hall).
+  \item \textbf{Acondicionamiento}: adapta el nivel de la señal del transductor al rango de
+  entrada de la siguiente etapa (típicamente, amplificación y filtrado).
+  \item \textbf{Conversor A/D (ADC)}: digitaliza la señal acondicionada para que el
+  microcontrolador pueda operar con ella.
+\end{itemize}
+\end{defbox}
+
+\begin{notabox}
+La cadena de medida suele formar parte de la rama de \textbf{realimentación} del lazo de
+control: cualquier imperfección que introduzca (no linealidad, ruido, retardo) se traslada
+directamente al error que ve el regulador. Por eso conviene caracterizarla con el mismo cuidado
+que la planta o el actuador.
+\end{notabox}
+
+Al margen de la magnitud física concreta, toda cadena de medida se caracteriza con un mismo
+vocabulario:
+
+\begin{itemize}[nosep]
+  \item \textbf{Rango} (\emph{range}): límites superior e inferior de la magnitud medida.
+  \item \textbf{Span} de entrada o \textbf{fondo de escala} (\emph{full scale}, FS): diferencia
+  entre esos límites.
+  \item \textbf{Salida} (\emph{output}): magnitud eléctrica producida por el sensor.
+  \item \textbf{Puntos finales} (\emph{end points}): valores de salida correspondientes a los
+  límites del rango.
+  \item \textbf{Span de salida} o \textbf{fondo de escala de salida} (OFS): diferencia entre esos
+  puntos finales.
+  \item \textbf{Impedancias de entrada y salida}: impedancia vista en los terminales de cada
+  bloque.
+\end{itemize}
+
+Este capítulo desarrolla dos cadenas de medida concretas, una por cada asignatura: en
+\textbf{Diseño Electrónico} se mide \textbf{posición} con un sensor de efecto Hall; en
+\textbf{Proyecto de Módulo~3} se mide \textbf{temperatura} con un termopar.
+
+\section{Diseño Electrónico: sensor de efecto Hall}
+
+\subsection{El sensor de efecto Hall}
+
+Para cerrar el lazo de control del levitador y del flotador se mide la posición $z$ con un
+\textbf{sensor de efecto Hall}: un dispositivo \textbf{pasivo} que, alimentado con una corriente
+$I$, entrega una tensión proporcional al campo magnético $B$ que atraviesa su superficie,
+
+\begin{equation}
+V_H = A_H\,\frac{I\cdot B}{t},
+\end{equation}
+
+donde $t$ es el espesor del material Hall y $A_H$ una constante del sensor. Frente a otras
+alternativas consideradas (ultrasonidos, infrarrojos, visión artificial), el sensor Hall destaca
+por su bajo coste y su facilidad de uso.
+
+\begin{ejbox}[title={Sensor A1301 (Allegro)}]
+\begin{itemize}[nosep]
+  \item sensibilidad $S_x = 2{,}5\,\mathrm{mV/G}$;
+  \item ancho de banda $BW=20\,\mathrm{kHz}$;
+  \item resistencia de salida $R_o=2\,\Omega$;
+  \item alimentación $V_{CC}=5\,\mathrm{V}$;
+  \item \textbf{bipolar} (detecta indistintamente polo norte o sur) y \textbf{ratiométrico} (su
+  salida escala con $V_{CC}$).
+\end{itemize}
+\end{ejbox}
+
+El sensor en sí es \textbf{lineal} respecto al campo $B$ que recibe; la \textbf{no linealidad}
+que se observa en la práctica no es del sensor, sino de la relación geométrica entre la
+posición $z$ del imán y el campo $B$ que efectivamente llega al Hall (las líneas de campo se
+abren con la distancia). Esto se aprecia bien en la cadena completa:
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=1.9cm, minimum height=0.9cm, align=center, font=\small},
+  >=Triangle]
+\node[block] (iman) {IMÁN};
+\node[block, right=1.2cm of iman] (hall) {HALL};
+\node[block, right=1.2cm of hall] (acond) {ACONDIC.};
+\node[block, right=1.2cm of acond] (adc) {ADC};
+\draw[->] ($(iman)+(-1.1,0)$) -- node[above,font=\small]{$z\,[\mathrm{m}]$} (iman);
+\draw[->] (iman) -- node[above,font=\small]{$B$} (hall);
+\draw[->] (hall) -- node[above,font=\small]{$V_H$}
+  node[below=2pt,font=\scriptsize]{$[2{,}5..5\,\mathrm{V}]$} (acond);
+\draw[->] (acond) -- node[above,font=\small]{$V_{ADC}$}
+  node[below=2pt,font=\scriptsize]{$[0..3{,}3\,\mathrm{V}]$} (adc);
+\draw[->] (adc) -- ++(1.1,0) node[right,font=\small]{$y_k$};
+\node[below=1.1cm,font=\scriptsize] at (iman.south) {no lineal};
+\node[below=1.1cm,font=\scriptsize] at (hall.south) {lineal};
+\node[below=1.1cm,font=\scriptsize] at (acond.south) {lineal};
+\node[below=1.1cm,font=\scriptsize] at (adc.south) {lineal};
+\end{tikzpicture}
+\end{center}
+
+Toda la no linealidad de la cadena procede, por tanto, del primer bloque (imán $\to$ campo
+$B$); el resto de bloques son lineales.
+
+\subsection{Acondicionamiento: amplificador diferencial}
+
+El sensor entrega $V_H$ en el rango $[2{,}5, 5]\,\mathrm{V}$ (centrado en $2{,}5\,\mathrm{V}$
+para campo nulo), mientras que el ADC del microcontrolador admite $[0, 3{,}3]\,\mathrm{V}$: hace
+falta, por tanto, \textbf{quitar el offset de $2{,}5\,\mathrm{V}$ y reescalar la ganancia}. Esto
+se resuelve con una etapa de \textbf{amplificador diferencial}, que resta una tensión de
+referencia $V_{ref}$ y amplifica el resultado:
+
+\begin{equation}
+V_{ADC} = G\,(V_H - V_{ref}).
+\end{equation}
+
+Con $V_{ref}=2{,}5\,\mathrm{V}$ y $G=3{,}3/2{,}5=1{,}32$,
+
+\begin{equation}
+V_{ADC} = \frac{3{,}3}{2{,}5}\,(V_H - 2{,}5).
+\end{equation}
+
+\subsection{Linealización del sensor Hall}
+
+Como se ha visto, la relación $V_H(z)$ no es lineal. Experimentalmente se ajusta bien mediante
+un polinomio de cuarto grado,
+
+\begin{equation}
+V_H(z) = 53765803\,z^4 + 74728\,z^3 + 2964\,z^2 + 37{,}44\,z + 2{,}652,
+\end{equation}
+
+que \textbf{no} corresponde a un sistema lineal invariante en el tiempo (LTI): para poder
+aplicar las técnicas de control lineal del resto de la asignatura hay que \textbf{linealizar}
+en torno a un punto de trabajo $z_0$ mediante el desarrollo de Taylor de primer orden,
+
+\begin{equation}
+V_H^{lin}(z) = V_H(z_0) + \left.\frac{dV_H}{dz}\right|_{z=z_0}(z-z_0).
+\end{equation}
+
+\begin{ejbox}[title={Linealización en $z_0=0{,}006\,\mathrm{m}$}]
+Derivando el polinomio anterior,
+
+\begin{equation}
+\frac{dV_H}{dz} = 215063213\,z^3 + 224185\,z^2 + 5927\,z + 37{,}44.
+\end{equation}
+
+En $z_0=0{,}006\,\mathrm{m}$: $V_H(z_0)=3{,}05\,\mathrm{V}$ y
+$\left.\dfrac{dV_H}{dz}\right|_{z_0}=127{,}52\,\mathrm{V/m}$, de modo que, en variables
+incrementales $v_H=V_H^{lin}-3{,}05$ y $z=Z-z_0$,
+
+\begin{equation}
+v_H = 127{,}52\;z.
+\end{equation}
+\end{ejbox}
+
+\subsection{Sensibilidad y resolución de la cadena completa}
+
+La \textbf{sensibilidad} de un bloque es $dy/dx$ (cuánto varía la salida por unidad de entrada);
+la \textbf{resolución} es su inversa, $dx/dy$ (la mínima variación de entrada detectable). Como
+la cadena es una composición de bloques, sus sensibilidades se \textbf{multiplican} (regla de
+la cadena):
+
+\begin{equation}
+\frac{dp}{dz} = \frac{dp}{dV_{ADC}}\cdot\frac{dV_{ADC}}{dV_H}\cdot\frac{dV_H}{dz},
+\end{equation}
+
+donde $p$ es el número de pasos del ADC. Con un ADC de $10$ bits y rango $3{,}3\,\mathrm{V}$,
+$dp/dV_{ADC} = (2^{10}-1)/3{,}3$; con la ganancia del acondicionador, $dV_{ADC}/dV_H=1{,}32$; y
+con la sensibilidad del sensor linealizada en $z_0$, $dV_H/dz=127{,}52\,\mathrm{V/m}$:
+
+\begin{equation}
+\frac{dp}{dz} = \frac{1023}{3{,}3}\cdot 1{,}32\cdot 127{,}52 \approx 52181\ \mathrm{pasos/m},
+\qquad
+\frac{dz}{dp} \approx 1{,}92\times10^{-5}\ \mathrm{m/paso}.
+\end{equation}
+
+\begin{notabox}
+El comportamiento no lineal del sensor \textbf{afecta a la sensibilidad de toda la cadena}: al
+alejarse del imán, la sensibilidad del sensor Hall disminuye (la curva se aplana), y con ella la
+resolución efectiva del sistema completo empeora, aunque el ADC y el acondicionador sigan siendo
+perfectamente lineales.
+\end{notabox}
+
+\section{Ejemplo práctico: el problema inverso, diseñar la ganancia a partir de la
+sensibilidad objetivo}
+
+En el ejemplo del sensor Hall se ha calculado la sensibilidad resultante de la cadena
+\textbf{a partir de} una ganancia de acondicionamiento ya conocida. En la práctica (y en examen)
+es habitual el problema inverso: se fija la sensibilidad global que se necesita y hay que
+\textbf{despejar} la ganancia (y el offset) del acondicionamiento. El procedimiento es el mismo
+para cualquier sensor y cualquier asignatura, y aquí se aplica a un sensor de presión no lineal
+para insistir en que la metodología --- no el sensor concreto --- es lo que se repite en toda la
+cadena de medida.
+
+\begin{ejbox}[title={Enunciado}]
+Se mide la presión $p$ (en bar, $p\ge0$) de un depósito con un sensor \textbf{ratiométrico}
+($V_{CC}=5\,\mathrm{V}$, salida $v_p=V_{CC}/2$ en ausencia de presión) caracterizado en
+laboratorio como
+
+\begin{equation}
+v_p[\mathrm{V}] = 1{,}5 + e^{40p}.
+\end{equation}
+
+El acondicionamiento (con amplificador operacional) ataca un ADC de $10$ bits con
+$v_{ADC}\in[0,3{,}3]\,\mathrm{V}$. Se exige que $p=0$ dé salida digital nula ($x=0$) y que la
+ganancia linealizada de toda la cadena sea $G_{total}=dx/dp=23\,000$ pasos/bar en el punto de
+linealización $p_0=0{,}01$ bar.
+
+\begin{enumerate}[nosep,label=\alph*)]
+  \item Calcule el circuito de acondicionamiento (ganancia y offset).
+  \item Determine el rango de presiones que el sistema es capaz de medir.
+  \item Calcule $v_p$, $v_{ADC}$ y $x$ para $p=0{,}01$ bar.
+\end{enumerate}
+\end{ejbox}
+
+\paragraph{a) Ganancia y offset del acondicionamiento.} Como la cadena es una composición de
+bloques, las sensibilidades se multiplican (igual que en el ejemplo del sensor Hall), pero ahora
+la incógnita es la del bloque de acondicionamiento:
+
+\begin{equation}
+G_{total} = \underbrace{\frac{dx}{dv_{ADC}}}_{\text{ADC}}\cdot
+\underbrace{G_{acond}}_{\text{incógnita}}\cdot
+\underbrace{\left.\frac{dv_p}{dp}\right|_{p_0}}_{\text{sensor}}.
+\end{equation}
+
+La sensibilidad del sensor en el punto de trabajo $p_0=0{,}01\,\mathrm{bar}$ se obtiene derivando
+su respuesta exponencial,
+
+\begin{equation}
+\left.\frac{dv_p}{dp}\right|_{p_0} = 40\,e^{40p_0} = 40\,e^{0{,}4} \approx 59{,}673\ \mathrm{V/bar},
+\end{equation}
+
+y la del ADC (10 bits, fondo de escala $3{,}3\,\mathrm{V}$) es
+$dx/dv_{ADC}=(2^{10}-1)/3{,}3\approx309{,}909\ \mathrm{pasos/V}$. Despejando,
+
+\begin{equation}
+G_{acond} = \frac{G_{total}}{\dfrac{dx}{dv_{ADC}}\cdot\left.\dfrac{dv_p}{dp}\right|_{p_0}}
+= \frac{23\,000}{309{,}909\times 59{,}673} \approx 1{,}2437\ \mathrm{V/V}.
+\end{equation}
+
+Para que $x=0$ cuando $p=0$ hace falta además un \textbf{offset}: en $p=0$ el sensor entrega
+$v_p=2{,}5\,\mathrm{V}$ ($=V_{CC}/2$), que debe traducirse en $v_{ADC}=0$. Por tanto,
+
+\begin{equation}
+v_{ADC} = G_{acond}\,(v_p - V_{ref}), \qquad V_{ref}=2{,}5\,\mathrm{V}.
+\end{equation}
+
+Esto es un \textbf{amplificador diferencial} de ganancia $1{,}2437$ que resta una referencia de
+$2{,}5\,\mathrm{V}$ (por ejemplo $R_1=R_3=10\,\mathrm{k}\Omega$, $R_2=R_4\approx12{,}4\,\mathrm{k}\Omega$).
+Conviene generar $V_{ref}$ con un divisor resistivo \textbf{a partir del mismo $V_{CC}$} que
+alimenta al sensor: al ser este ratiométrico, cualquier deriva de $V_{CC}$ desplaza igual el cero
+del sensor y la referencia, y su efecto se cancela.
+
+\paragraph{b) Rango de presiones medible.} Por diseño, $p_{\min}=0$. El límite superior lo marca
+el fondo de escala del ADC ($v_{ADC}=3{,}3\,\mathrm{V}$):
+
+\begin{equation}
+v_{p,\max} = V_{ref}+\frac{3{,}3}{G_{acond}} = 2{,}5+\frac{3{,}3}{1{,}2437}\approx5{,}1534\ \mathrm{V}
+\;\Longrightarrow\;
+p_{\max} = \frac{\ln(v_{p,\max}-1{,}5)}{40} = \frac{\ln(3{,}6534)}{40}\approx0{,}0324\ \mathrm{bar}.
+\end{equation}
+
+\begin{notabox}
+El sistema solo puede medir $p\in[0,\,0{,}0324]\,\mathrm{bar}$: un margen dinámico
+\textbf{extremadamente estrecho}. Es la contrapartida de partir de un sensor con sensibilidad
+exponencial: la ganancia se ha fijado para el punto $p_0=0{,}01$, pero esa misma sensibilidad tan
+alta agota el fondo de escala del ADC con apenas unas décimas de bar. Fuera de ese margen haría
+falta, o bien un sensor distinto, o bien renunciar a parte de la resolución en $p_0$.
+\end{notabox}
+
+\paragraph{c) Valores en el punto de trabajo $p=0{,}01\,\mathrm{bar}$.}
+
+\begin{equation}
+v_p = 1{,}5+e^{0{,}4} \approx 2{,}9918\ \mathrm{V}, \qquad
+v_{ADC} = 1{,}2437\,(2{,}9918-2{,}5) \approx 0{,}6117\ \mathrm{V},
+\end{equation}
+
+\begin{equation}
+x = v_{ADC}\cdot\frac{2^{10}-1}{3{,}3} \approx 0{,}6117\times309{,}909 \approx 189{,}6
+\;\Longrightarrow\; x\approx190\ \mathrm{pasos}.
+\end{equation}
+
+\begin{resultbox}[Resultado]
+$G_{acond}\approx1{,}2437\,\mathrm{V/V}$ con $V_{ref}=2{,}5\,\mathrm{V}$ (amplificador
+diferencial); rango medible $p\in[0,\,0{,}0324]\,\mathrm{bar}$; en $p=0{,}01\,\mathrm{bar}$:
+$v_p\approx2{,}9918\,\mathrm{V}$, $v_{ADC}\approx0{,}6117\,\mathrm{V}$, $x\approx190$.
+\end{resultbox}
+
+\paragraph{Comprobación: ¿satura el diseño la entrada del ADC?} Como $v_p(p)$ es monótona
+creciente ($dv_p/dp=40\,e^{40p}>0$ para todo $p$), $v_{ADC}(p)=G_{acond}(v_p-V_{ref})$ también lo
+es: su máximo dentro del margen de diseño se alcanza justo en $p_{\max}$, que por construcción
+(apartado b) es el punto en el que $v_{ADC}=3{,}3\,\mathrm{V}$. Para cualquier $p<p_{\max}$ ---en
+particular en el punto de trabajo $p_0=0{,}01\,\mathrm{bar}$, donde
+$v_{ADC}\approx0{,}6117\,\mathrm{V}$--- la salida queda claramente por debajo del fondo de
+escala: el diseño \textbf{no satura}.
+
+\begin{notabox}[title={¿Por qué importa no saturar?}]
+No es una comprobación puramente formal: si $v_{ADC}$ superase los $3{,}3\,\mathrm{V}$ (por
+ejemplo, por trabajar fuera del rango previsto o por haber elegido una ganancia excesiva), esa
+tensión se aplicaría directamente sobre el pin de entrada del conversor A/D del
+microcontrolador (por ejemplo, un Arduino). Como esos pines no toleran tensiones por encima de
+su alimentación, se \textbf{forzaría la entrada por encima de su límite}, con riesgo de
+\textbf{dañar permanentemente} el microcontrolador.
+
+La única forma de evitarlo sin cambiar de sensor es \textbf{reducir $G_{acond}$}, pero entonces
+ya no se alcanzaría la ganancia total exigida ($G_{total}=23\,000$ pasos/bar en $p_0$): hay un
+compromiso directo entre \textbf{no saturar la entrada} y \textbf{cumplir la sensibilidad
+objetivo de la cadena}, y el margen de presiones medible (apartado b) es precisamente el precio
+de mantener ambas cosas a la vez.
+\end{notabox}
+
+\section{Proyecto de Módulo 3: el termopar}
+
+Para el control de temperatura del cilindro de inyección se mide la temperatura $T$ con un
+\textbf{termopar}: un sensor \textbf{activo} (\textbf{generador}, no necesita alimentación)
+basado en el \textbf{efecto Seebeck}.
+
+\subsection{Principio de funcionamiento: efecto Seebeck}
+
+Cuando dos conductores de materiales \textbf{distintos} ($A$ y $B$) se unen por sus dos extremos,
+y esas dos uniones se mantienen a temperaturas diferentes ($T$, la de medida, y $T_R$, la de
+referencia), aparece una fuerza termoelectromotriz que genera una tensión
+
+\begin{equation}
+\Delta V = V_{AB}(T) - V_{AB}(T_R) = \Delta V(T,T_R),
+\end{equation}
+
+que depende únicamente de los dos metales empleados y de la diferencia de temperatura entre las
+dos uniones (nunca de la temperatura absoluta de una sola unión). Midiendo $\Delta V$ se puede,
+por tanto, deducir $T$ --- siempre que se conozca $T_R$.
+
+\begin{defbox}[title={Tipos de termopar normalizados (ANSI)}]
+\begin{center}
+\begin{tabular}{@{}lp{3.6cm}cc@{}}
+\toprule
+Tipo & Composición & Margen habitual & Sensib. (a $25\,^\circ$C) \\
+\midrule
+J & Hierro--Constantán & $-210$ a $800\,^\circ$C & $51{,}5\,\mu\mathrm{V}/^\circ$C \\
+K & Cromel--Alumel & $-270$ a $1260\,^\circ$C & $40{,}5\,\mu\mathrm{V}/^\circ$C \\
+T & Cobre--Constantán & $-270$ a $370\,^\circ$C & $41\,\mu\mathrm{V}/^\circ$C \\
+\bottomrule
+\end{tabular}
+\end{center}
+El termopar tipo K (cromel-alumel) es el más habitual en aplicaciones industriales de
+calentamiento, con un margen de medida muy amplio.
+\end{defbox}
+
+En un rango limitado de temperaturas la respuesta se aproxima bien por una recta,
+$\Delta V \approx C\,(T-T_R)$ (para el tipo K, $C\approx 40\,\mu\mathrm{V}/^\circ$C); en márgenes
+muy amplios (miles de grados) la relación es claramente no lineal, y hay que recurrir a tablas
+estándar o a aproximaciones polinómicas $\Delta V(T,T_R)=C_1(T-T_R)+C_2(T^2-T_R^2)+\dots$
+
+\begin{notabox}[title={Ventajas e inconvenientes del termopar}]
+Muy \textbf{robusto}, barato, y con un margen de medida enorme ($-270\,^\circ$C a
+$+2500\,^\circ$C, según el tipo); a cambio, poco \textbf{exacto} ($0{,}5$ a $2\,^\circ$C) y de
+\textbf{sensibilidad muy baja} (decenas de $\mu\mathrm{V}/^\circ$C), lo que exige una etapa de
+amplificación cuidadosa.
+\end{notabox}
+
+\subsection{El problema de la unión fría}
+
+Para llevar la señal del termopar hasta el circuito de acondicionamiento hace falta conectarlo
+mediante \textbf{cables o pistas de cobre}, lo que introduce dos uniones adicionales
+(metal$\leftrightarrow$cobre) \textbf{espurias}. La \textbf{ley de los metales intermedios}
+resuelve el problema: si se inserta en el circuito un conductor cuyos dos extremos están a la
+\textbf{misma temperatura}, el $\Delta V$ resultante no se modifica. Como las dos uniones
+espurias metal--cobre están, en la práctica, a la misma temperatura ambiente, su efecto se
+cancela, y el circuito completo (termopar + cables de cobre) se comporta exactamente igual que
+el termopar ``puro'' sin cables.
+
+Esto no elimina, sin embargo, la necesidad de conocer la temperatura de la \textbf{unión de
+referencia} (la llamada \textbf{unión fría}), ya que las tablas estándar de $\Delta V(T,T_R)$
+están tabuladas para $T_R=0\,^\circ$C:
+
+\begin{itemize}[nosep]
+  \item \textbf{Método 1} (solo en laboratorio): mantener físicamente la unión de referencia a
+  $T_R=0\,^\circ$C, con un baño de hielo fundente. Exacto, pero caro y aparatoso.
+  \item \textbf{Método 2} (el habitual en la industria): dejar que la unión de referencia esté a
+  temperatura ambiente ($T_R=T_{amb}$), medir esa temperatura ambiente con un segundo sensor, y
+  \textbf{compensar} numéricamente la unión fría.
+\end{itemize}
+
+\subsection{Compensación de la unión fría}
+
+Sumando y restando el mismo término, se relaciona la medida real (referida a $T_{amb}$) con la
+tabla estándar (referida a $0\,^\circ$C):
+
+\begin{equation}
+\Delta V(T,T_R)\Big|_{T_R=0} = \underbrace{\Delta V(T,T_{amb})}_{\text{medido con el termopar}}
+\;+\; \underbrace{\Delta V(T_{amb},T_R)\Big|_{T_R=0}}_{\text{de la tabla, a partir de }T_{amb}}.
+\end{equation}
+
+\begin{ejbox}[title={Compensación de la unión fría}]
+Se mide con el termopar $\Delta V(T,T_{amb})=7{,}22\,\mathrm{mV}$, y un segundo sensor (por
+ejemplo, un LM35) da $T_{amb}=25\,^\circ$C. De la tabla estándar, $\Delta V(25,0)=1\,\mathrm{mV}$.
+Por tanto,
+
+\begin{equation}
+\Delta V(T,0) = 7{,}22\,\mathrm{mV} + 1\,\mathrm{mV} = 8{,}22\,\mathrm{mV}
+\;\Longrightarrow\; T\approx 202\,^\circ\mathrm{C}
+\end{equation}
+
+(buscando $8{,}22\,\mathrm{mV}$ en la tabla estándar del termopar tipo K).
+\end{ejbox}
+
+En la práctica, la compensación se puede implementar consultando la tabla estándar completa
+(más exacto, requiere almacenarla en el microcontrolador), o usando directamente la aproximación
+lineal $\Delta V(T,T_{amb})\approx C\,(T-T_{amb})$, que basta con programar como una fórmula.
+
+\subsection{Amplificación: por qué un amplificador diferencial no basta}
+
+La señal del termopar es \textbf{diferencial} (lo relevante es $\Delta V$ entre sus dos
+terminales, no su valor absoluto) y de \textbf{muy baja amplitud} (decenas de $\mu$V por grado):
+antes de digitalizarla hay que amplificarla, rechazando además cualquier tensión de modo común
+$V_c=(V_1+V_2)/2$ que pudiera acoplarse por el camino. En general, la salida de cualquier
+amplificador que procese $E_1,E_2$ puede escribirse como
+
+\begin{equation}
+V_S = G_d\,V_d + G_{MC}\,V_c, \qquad V_d = E_2-E_1,\quad V_c=\frac{E_1+E_2}{2},
+\label{eq:cmrr-def}
+\end{equation}
+
+y la capacidad de un amplificador para amplificar $V_d$ mientras rechaza $V_c$ se mide con el
+\textbf{CMRR} (\emph{common-mode rejection ratio}):
+
+\begin{equation}
+\mathrm{CMRR}\ (\mathrm{dB}) = 20\log\left(\frac{G_d}{G_{MC}}\right).
+\label{eq:cmrr}
+\end{equation}
+
+\paragraph{Amplificador diferencial (ADif).} Con un único amplificador operacional:
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/amp_diferencial.png}
+\caption{Amplificador diferencial de un solo amplificador operacional.}
+\label{fig:adif}
+\end{figure}
+
+\begin{equation}
+\frac{R_4}{R_3}=\frac{R_2}{R_1}\equiv K
+\quad\Longrightarrow\quad
+V_S = \frac{R_2}{R_1}\,(E_2-E_1).
+\label{eq:adif}
+\end{equation}
+
+La \cref{eq:adif} solo es válida si las resistencias están \textbf{apareadas} en esa proporción
+exacta: cualquier desapareamiento entre ellas hace que una parte de $V_c$ se cuele en $V_S$,
+degradando el CMRR real. Un ADif integrado de precisión, como el \textbf{INA105} (Texas
+Instruments/Burr-Brown), resuelve esto con cuatro resistencias internas de $25\,\mathrm{k}\Omega$
+apareadas por láser, con ganancia fija $G_d=1$:
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.4\textwidth]{figures/ina105_interno.png}
+\caption{Estructura interna del INA105: cuatro resistencias de $25\,\mathrm{k}\Omega$ y un
+amplificador operacional.}
+\label{fig:ina105}
+\end{figure}
+
+\begin{defbox}[title={INA105: datos de catálogo}]
+Según su hoja de características, el INA105 ofrece $\mathrm{CMRR}=72\,\mathrm{dB}$ mínimo (grado
+KP/KU; hasta $86\,\mathrm{dB}$ mínimo en el grado BM, el que cita el fabricante para las
+aplicaciones más exigentes), error de ganancia $\le0{,}025\,\%$, ancho de banda de
+$1\,\mathrm{MHz}$, tensión de offset $\le500\,\mu\mathrm{V}$ y una impedancia de entrada
+(diferencial y en modo común) de solo $50\,\mathrm{k}\Omega$ --- fijada, precisamente, por sus
+propias resistencias internas.
+\end{defbox}
+
+El ADif --- también en su versión integrada --- arrastra tres limitaciones:
+
+\begin{itemize}[nosep]
+  \item \textbf{Impedancia de entrada relativamente baja} ($Z_{in,1}=R_1$,
+  $Z_{in,2}=R_3+R_4$, típicamente en el rango de los $\mathrm{k}\Omega$): puede cargar la señal
+  del termopar, cuya propia resistencia interna ya introduce un divisor de tensión adicional.
+  \item \textbf{Exige resistencias apareadas} ($R_4/R_3=R_2/R_1$): el CMRR real depende
+  directamente de lo bien apareadas que estén, algo que un circuito discreto con resistencias al
+  $1\,\%$ no puede garantizar (de ahí el interés de una versión integrada y trimada por láser).
+  \item \textbf{Cambiar la ganancia exige variar dos resistencias a la vez} ($R_2$ y $R_4$),
+  manteniendo la proporción $K$: en la práctica, requiere un potenciómetro doble mecánicamente
+  acoplado.
+\end{itemize}
+
+\paragraph{Amplificador de instrumentación (AdeI).} Añadiendo una etapa de entrada de dos
+seguidores de alta impedancia delante del ADif, y dejando el ajuste de ganancia en una única
+resistencia $R_G$ entre ambos, se resuelven las tres limitaciones anteriores a la vez:
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/amp_instrumentacion.png}
+\caption{Amplificador de instrumentación: dos seguidores de entrada (1, 2) más una etapa de
+salida diferencial (3).}
+\label{fig:adei}
+\end{figure}
+
+\begin{equation}
+V_S = K\,(1+G)\,(E_2-E_1),
+\qquad K=\frac{R_3}{R_4},\quad G=\frac{2R_1}{R_2},
+\end{equation}
+
+con \textbf{impedancia de entrada muy elevada} (fijada por la propia entrada de los
+amplificadores operacionales, no por resistencias) y con la ganancia ajustable variando
+\textbf{una sola} resistencia ($R_2$, o $R_G$ en los integrados comerciales). El CMRR ya no
+depende del apareamiento visto desde fuera: la etapa de entrada amplifica $V_c$ con ganancia
+unidad y es la etapa de salida --- interna al circuito integrado, y por tanto tan bien apareada
+como el ADif que la origina --- la que sigue bloqueando el modo común. A cambio, un AdeI tiene
+dos inconvenientes menores: $G_d\ge1$ siempre (no se puede atenuar) y su coste es mayor, al
+necesitar tres amplificadores operacionales en vez de uno.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.42\textwidth]{figures/ina114_interno.png}
+\caption{Estructura interna del INA114: dos seguidores con ganancia ajustable por $R_G$ más una
+etapa de salida diferencial de resistencias internas de $25\,\mathrm{k}\Omega$.}
+\label{fig:ina114}
+\end{figure}
+
+\begin{defbox}[title={INA114: datos de catálogo}]
+El \textbf{INA114} (Texas Instruments/Burr-Brown) fija su ganancia con una única resistencia
+externa $R_G$,
+
+\begin{equation}
+G_d = 1+\frac{50\,\mathrm{k}\Omega}{R_G},
+\end{equation}
+
+ajustable entre $1$ y $10\,000$ --- la misma fórmula, con el mismo valor de
+$50\,\mathrm{k}\Omega$, que se usará más adelante en el ejemplo práctico de este capítulo. Su
+CMRR \textbf{mejora con la ganancia}: mínimo $80\,\mathrm{dB}$ en $G_d=1$, $96\,\mathrm{dB}$ en
+$G_d=10$, $110\,\mathrm{dB}$ en $G_d=100$ y $115\,\mathrm{dB}$ en $G_d=1000$. Además, corriente
+de polarización de entrada $I_B\le2\,\mathrm{nA}$ y tensión de offset $\le50\,\mu\mathrm{V}$
+(para ganancias altas) --- prestaciones muy por encima de lo que un ADif discreto podría ofrecer.
+\end{defbox}
+
+Por su bajísima señal de entrada, el termopar es precisamente el caso de uso típico de un
+amplificador de instrumentación.
+
+\subsection{Cadena de medida completa}
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=2.3cm, minimum height=0.9cm, align=center, font=\small},
+  >=Triangle]
+\node[block] (term) {TERMOPAR};
+\node[block, right=2.6cm of term] (acond) {ACONDIC. +\\AMPLIFIC.};
+\node[block, right=1.3cm of acond] (adc) {ADC};
+\draw[->] ($(term)+(-1.1,0)$) -- node[above,font=\small]{$T$} (term);
+\draw[->] (term) -- node[above,font=\scriptsize]{$\Delta V(T,T_{amb})$} (acond);
+\draw[->] (acond) -- node[above,font=\small]{$V_{ADC}$} (adc);
+\draw[->] (adc) -- ++(1.1,0) node[right,font=\small]{$y_k$};
+\node[below=1.4cm,font=\scriptsize,align=center] at (acond.south) {compensación de\\unión fría +
+ganancia};
+\end{tikzpicture}
+\end{center}
+
+Un segundo sensor de temperatura (por ejemplo, un LM35 o un AD590, midiendo $T_{amb}$) alimenta
+el bloque de acondicionamiento con el término de compensación de la unión fría, antes de que la
+señal, ya amplificada, entre en el ADC. La cadena se cierra con el convertidor CA-CA que
+gobierna la resistencia calefactora (\cref{cap:potencia}), completando el lazo de control de
+temperatura del cilindro de inyección.
+
+\subsection{Ejemplo práctico: diseño completo de la cadena de medida}
+\label{subsec:ejemplo-termopar}
+
+\begin{ejbox}[title={Enunciado}]
+Se desea medir la temperatura $T$ de un entorno industrial en el margen de $-150$ a
+$+600\,^\circ$C mediante un \textbf{termopar tipo J} (lineal: $0\,\mathrm{V}$ a $0\,^\circ$C,
+$C=50\,\mu\mathrm{V}/^\circ$C), con compensación de la unión fría por hardware mediante un
+\textbf{LM35} ($10\,\mathrm{mV}/^\circ$C) según el circuito de la figura. El acondicionamiento
+se completa con un amplificador de instrumentación (AdeI) de ganancia $G=1+50000/R_g$. Se
+dispone de fuentes de $\pm12\,\mathrm{V}$ y de $+5\,\mathrm{V}$.
+
+\begin{enumerate}[nosep,label=\alph*)]
+  \item Calcule $V_T$ en función de $T$ y los valores más adecuados de $R_1$ y $R_2$.
+  \item Diseñe el AdeI (valor de $R_g$) para que, al final, $V_o=V_S=0{,}01\cdot T$ (T en $^\circ$C).
+  \item Si la exactitud del termopar es de $1\,^\circ$C, ajuste el conversor A/D genérico
+  ($V_x,V_{rL},V_{rH}\in[-10,+10]\,\mathrm{V}$) que se conectaría tras el AdeI y calcule una
+  resolución apropiada.
+  \item En las condiciones del apartado c), calcule el CMRR mínimo exigible al AdeI.
+\end{enumerate}
+\end{ejbox}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/ejemplo_termopar_lm35_circuito.png}
+\caption{AdeI genérico ($G=1+50000/R_g$), conversor A/D genérico y circuito de compensación de
+la unión fría con LM35 (enunciado del ejemplo).}
+\label{fig:ejemplo-termopar-lm35}
+\end{figure}
+
+\paragraph{a) $V_T(T)$, $R_1$ y $R_2$.} El nodo $V_T$ suma la salida del termopar (referida a
+$T_{amb}$) con la tensión que el LM35 deja caer en el divisor $R_1$--$R_2$:
+
+\begin{equation}
+V_T = \Delta V(T,T_{amb}) + \underbrace{0{,}01\,T_{amb}\,\frac{R_2}{R_1+R_2}}_{V_{R_2}}
+= C\,T + \left(0{,}01\,\frac{R_2}{R_1+R_2} - C\right)T_{amb}.
+\end{equation}
+
+Para que $V_T$ no dependa de la temperatura ambiente, el término entre paréntesis debe
+anularse:
+
+\begin{equation}
+0{,}01\,\frac{R_2}{R_1+R_2} = C = 50\times10^{-6} \;\Longrightarrow\;
+\frac{R_2}{R_1+R_2}=\frac{1}{200}.
+\end{equation}
+
+Tomando un valor práctico $R_2=1\,\mathrm{k}\Omega$, resulta $R_1=199\,R_2=199\,\mathrm{k}\Omega$.
+Con esta elección la compensación es exacta y
+
+\begin{equation}
+V_T = C\,T = 50\times10^{-6}\;T\ \ [\mathrm{V}],
+\end{equation}
+
+es decir, $V_T$ depende únicamente de $T$, como se buscaba.
+
+\paragraph{b) Diseño del AdeI.} Con $E_1=0$ (masa) y $E_2=V_T$, y usando la fuente simétrica
+$\pm12\,\mathrm{V}$ (por lo que el pin \emph{Ref} del AdeI se conecta a masa y \emph{Sense} a
+$V_S$),
+
+\begin{equation}
+V_S = G\,(E_2-E_1) = \left(1+\frac{50000}{R_g}\right)C\,T \stackrel{!}{=} 0{,}01\,T
+\;\Longrightarrow\; 1+\frac{50000}{R_g}=\frac{0{,}01}{C}=200,
+\end{equation}
+
+\begin{equation}
+R_g = \frac{50000}{199} \approx 251{,}3\,\Omega, \qquad G=1+\frac{50000}{R_g}=200.
+\end{equation}
+
+\paragraph{c) Ajuste del ADC genérico y resolución.} Con $V_S=0{,}01\,T$, el margen de
+$-150$ a $600\,^\circ$C se traduce en
+
+\begin{equation}
+V_{S,\min} = 0{,}01\cdot(-150) = -1{,}5\,\mathrm{V}, \qquad
+V_{S,\max} = 0{,}01\cdot 600 = 6\,\mathrm{V},
+\end{equation}
+
+de modo que, aprovechando que el conversor admite tensiones negativas, se ajustan las
+referencias al span real de la señal: $V_{rL}=-1{,}5\,\mathrm{V}$, $V_{rH}=6\,\mathrm{V}$ (con
+$V_x=V_S$). La exactitud del termopar ($1\,^\circ$C) equivale, a la salida, a
+$\Delta V = 0{,}01\,\mathrm{V}/^\circ\mathrm{C}\times 1\,^\circ\mathrm{C}=0{,}01\,\mathrm{V}$:
+por debajo de ese valor, el ADC ya no aporta información fiable, así que basta con que su
+resolución sea igual o algo mejor.
+
+\begin{equation}
+\Delta V = \frac{V_{rH}-V_{rL}}{2^n-1} \le 0{,}01\,\mathrm{V}
+\;\Longrightarrow\; 2^n-1 \ge \frac{7{,}5}{0{,}01}=750 \;\Longrightarrow\; n\ge 9{,}55,
+\end{equation}
+
+por lo que se necesitan $n=10\,\mathrm{bits}$ (con $n=10$, $\Delta V = 7{,}5/1023 \approx
+7{,}33\,\mathrm{mV}$, algo más fino que la exactitud del termopar, como corresponde).
+
+\paragraph{d) CMRR mínimo exigible.} Con $E_1=0$, la tensión de modo común que ve el AdeI es
+$V_{MC}=(E_1+E_2)/2=V_T/2$, máxima en el extremo superior del margen ($T=600\,^\circ$C):
+
+\begin{equation}
+V_{MC} = \frac{C\cdot T_{\max}}{2} = \frac{50\times10^{-6}\cdot 600}{2} = 0{,}015\,\mathrm{V}.
+\end{equation}
+
+Para que el error de salida debido al modo común no supere el mismo margen de $0{,}01\,\mathrm{V}$
+usado en el apartado c), la ganancia de modo común máxima admisible y el CMRR mínimo (definido
+en la \cref{eq:cmrr}) son
+
+\begin{equation}
+G_{MC}=\frac{\Delta V}{V_{MC}}=\frac{0{,}01}{0{,}015}=0{,}667,
+\qquad
+\mathrm{CMRR}_{\min} = 20\log\left(\frac{G_d}{G_{MC}}\right)
+= 20\log\left(\frac{200}{0{,}667}\right)\approx 49{,}5\,\mathrm{dB}.
+\end{equation}
+
+\begin{resultbox}[Resultado]
+$R_1=199\,\mathrm{k}\Omega$, $R_2=1\,\mathrm{k}\Omega$, $R_g\approx251{,}3\,\Omega$
+($G=200$); ADC de $n=10$ bits con $V_{rL}=-1{,}5\,\mathrm{V}$, $V_{rH}=6\,\mathrm{V}$; el AdeI
+debe garantizar $\mathrm{CMRR}\ge 49{,}5\,\mathrm{dB}$.
+\end{resultbox}
+
+\section{Estructura general del lazo de control}
+
+Independientemente del sistema concreto (y de la asignatura), la arquitectura de control sigue
+siempre el mismo patrón: un algoritmo de control (ejecutado en un microcontrolador) genera una
+consigna en forma de PWM, que a través de una etapa de potencia actúa sobre la planta; la
+variable controlada se mide mediante la cadena de medida correspondiente (transductor,
+acondicionamiento y ADC) para cerrar el lazo.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=1.9cm, minimum height=0.9cm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=0.55cm, font=\small},
+  >=Triangle
+]
+\node[sum] (sum) {};
+\node[block, right=0.9cm of sum] (ctrl) {R};
+\node[block, right=0.9cm of ctrl] (pwm) {PWM};
+\node[block, right=0.9cm of pwm] (potencia) {Etapa de\\potencia};
+\node[block, right=0.9cm of potencia] (planta) {Planta};
+
+\draw[->] ($(sum)+(-1.3,0)$) -- node[above,font=\small]{$r$} (sum);
+\draw[->] (sum) -- (ctrl);
+\draw[->] (ctrl) -- (pwm);
+\draw[->] (pwm) -- (potencia);
+\draw[->] (potencia) -- (planta);
+\draw[->] (planta) -- ++(1.3,0) node[right,font=\small]{$z$};
+
+\node[block, below=1.3cm of potencia] (sensado) {Sensado};
+\node[block, left=0.9cm of sensado] (acond) {Acondic.};
+\node[block, left=0.9cm of acond] (adc) {ADC};
+
+\draw[->] (planta.south) |- (sensado.east);
+\draw[->] (sensado) -- (acond);
+\draw[->] (acond) -- (adc);
+\draw[->] (adc.west) -| (sum.south);
+\end{tikzpicture}
+\caption{Estructura general de un lazo de control embebido: consigna, algoritmo de control,
+generación de PWM, etapa de potencia, planta y realimentación mediante la cadena de medida
+(sensor, acondicionamiento y ADC).}
+\label{fig:lazo-general}
+\end{figure}
+
+Una \textbf{ley de control digital general} tiene la forma
+
+\begin{equation}
+u_k = v_1 u_{k-1} + v_2 u_{k-2} + \dots + w_1 e_{k-1} + w_2 e_{k-2} + \dots,
+\end{equation}
+
+es decir, la acción de control en el instante $k$ puede depender de valores \emph{pasados} de
+la propia acción de control y del error, pero \textbf{nunca de valores futuros}, puesto que
+estos no se conocen todavía: esto es un requisito de \textbf{causalidad}. El caso particular más
+simple es el \textbf{control proporcional puro},
+
+\begin{equation}
+u_k = K\cdot e_k .
+\end{equation}
+
+Frente al uso de fuentes de tensión continua variable, el uso de \textbf{PWM} para gobernar la
+etapa de potencia resulta energéticamente mucho más eficiente (menor disipación en los
+elementos de conmutación); este punto se desarrolla en el \cref{cap:potencia}.
+
+\begin{resultbox}[La misma estructura, dos asignaturas]
+\begin{itemize}[nosep]
+  \item \textbf{Diseño Electrónico}: etapa de potencia = PWM + \emph{driver} (puente completo,
+  \cref{cap:potencia}); planta = levitador/flotador; sensado = sensor Hall + acondicionamiento
+  + ADC.
+  \item \textbf{Proyecto de Módulo~3}: etapa de potencia = PWM + convertidor CA-CA (TRIAC,
+  \cref{cap:potencia}); planta = resistencia calefactora del cilindro de inyección; sensado =
+  termopar + acondicionamiento/amplificación + ADC.
+\end{itemize}
+\end{resultbox}
+
+\section{Dos ejemplos de referencia: levitador y flotador}
+
+A lo largo del documento se utilizan dos plantas de ejemplo que ilustran comportamientos en
+lazo abierto muy distintos:
+
+\begin{itemize}
+  \item \textbf{El levitador} (bola en suspensión magnética) es, en lazo abierto,
+  \textbf{naturalmente inestable}: su función de transferencia tiene un polo en el semiplano
+  derecho. Antes de simular su comportamiento en lazo abierto conviene ser consciente de que un
+  modelo con un polo así diverge, y que cualquier discrepancia entre el modelo y la simulación
+  debe achacarse primero a errores de modelado o de implementación, no al fenómeno físico en sí.
+
+  \item \textbf{El flotador} (nivel de líquido en un depósito, con actuación mediante bomba o
+  válvula) es un sistema \textbf{marginalmente estable}: incorpora de forma natural un polo en
+  el origen (integrador puro, ya que el nivel es la integral del caudal neto de entrada) además
+  de un polo real estable. Un modelo marginalmente estable en simulación de lazo abierto puede
+  comportarse de forma muy distinta según se le excite mucho o poco, ya que la parte lineal del
+  modelo no captura por sí sola los límites físicos del depósito (saturación de nivel mínimo y
+  máximo).
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle]
+\begin{scope}
+\draw[->] (-0.3,0) -- (3.3,0) node[right,font=\small]{Re};
+\draw[->] (1.5,-1.3) -- (1.5,1.3) node[above,font=\small]{Im};
+\node at (0.3,0) {$\times$};
+\node at (0.9,0) {$\times$};
+\node at (2.4,0) {$\times$};
+\node[below,font=\small,align=center,text width=5.2cm] at (1.5,-1.6) {Levitador: polos reales, uno en $\mathrm{Re}>0$ (inestable)};
+\end{scope}
+\begin{scope}[xshift=6.5cm]
+\draw[->] (-0.3,0) -- (3.3,0) node[right,font=\small]{Re};
+\draw[->] (1.5,-1.3) -- (1.5,1.3) node[above,font=\small]{Im};
+\node at (0.6,0) {$\times$};
+\node at (1.5,0.7) {$\times$};
+\node at (1.5,-0.7) {$\times$};
+\node[below,font=\small,align=center,text width=5.2cm] at (1.5,-1.6) {Flotador: un polo estable y dos en el eje imaginario};
+\end{scope}
+\end{tikzpicture}
+\end{center}

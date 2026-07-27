@@ -1,0 +1,74 @@
+\chapter*{Sobre estos apuntes}
+\addcontentsline{toc}{chapter}{Sobre estos apuntes}
+\markboth{Sobre estos apuntes}{Sobre estos apuntes}
+\label{cap:presentacion}
+
+\subsubsection*{Historial de revisiones}
+
+\begin{center}
+\small
+\begin{tabular}{@{}cccp{7.2cm}@{}}
+\toprule
+Versión & Fecha & Autor & Cambios \\
+\midrule
+0.1 & \today & J. Elías Herrero Jaraba & Versión inicial de los apuntes conjuntos de Diseño
+Electrónico y Proyecto de Módulo 3. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Este documento es material de \textbf{consulta} --- no un libro de texto cerrado --- para dos
+asignaturas del Máster Universitario en Ingeniería Industrial (Escuela de Ingeniería y
+Arquitectura, Universidad de Zaragoza), que se cursan de forma simultánea y comparten buena
+parte de sus ejemplos:
+
+\begin{center}
+\begin{tabular}{@{}p{6.4cm}cccc@{}}
+\toprule
+Asignatura & Código & ECTS & Carácter & Curso \\
+\midrule
+Diseño Electrónico\footnotemark[1]
+ & 60877 & 3{,}0 & Obligatoria & 1º \\
+Proyecto de Módulo 3: Diseño Electrónico, Mecánico y Automático de una Máquina
+Industrial\footnotemark[2]
+ & 60878 & 3{,}0 & Obligatoria & 1º \\
+\bottomrule
+\end{tabular}
+\end{center}
+\footnotetext[1]{\url{https://sia.unizar.es/doa/consultaPublica/look[conpub]MostrarPubGuiaDocAs?entradaPublica=true&idiomaPais=es.ES&_anoAcademico=2025&_codAsignatura=60877}}
+\footnotetext[2]{\url{https://sia.unizar.es/doa/consultaPublica/look[conpub]MostrarPubGuiaDocAs?entradaPublica=true&idiomaPais=es.ES&_anoAcademico=2025&_codAsignatura=60878}}
+
+\begin{defbox}[title={Cómo se relacionan las dos asignaturas}]
+Ambas son obligatorias de primer curso y se cursan junto con \emph{Control Avanzado}; Proyecto
+de Módulo~3 exige además cursar simultáneamente \emph{Diseño y Ensayo de Máquinas}. Según su
+guía docente, Proyecto de Módulo~3 integra las tres disciplinas (diseño y ensayo de máquinas,
+control y diseño electrónico) en \textbf{un único proyecto común, basado en un problema real}:
+la máquina de inyección de plásticos que aparece como ejemplo a lo largo de este documento. Por
+eso los capítulos siguientes no separan el contenido por asignatura, sino que desarrollan la
+misma cadena de medida, la misma metodología de diseño y la misma plataforma (Arduino Due) sobre
+\textbf{dos aplicaciones distintas}, una por asignatura.
+\end{defbox}
+
+Cada asignatura gira en torno a una aplicación física de referencia, que se usa como hilo
+conductor en los ejemplos del documento:
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/aplicacion_diseno_electronico.png}
+\caption{Diseño Electrónico: prototipo del levitador magnético (Arduino Due, bobina y sensor
+Hall) usado como ejemplo de modelado, sensórica y control a lo largo del documento.}
+\label{fig:aplicacion-de}
+\end{figure}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/aplicacion_pm3.jpg}
+\caption{Proyecto de Módulo~3: máquina de inyección de plásticos, cuyo cilindro de
+calentamiento (termopar, acondicionamiento y PWM de potencia) es el ejemplo de referencia de la
+asignatura.}
+\label{fig:aplicacion-pm3}
+\end{figure}
+
+A lo largo del documento, los ejemplos pueden identificarse por el sistema físico al que se
+refieren: el \textbf{levitador magnético} para Diseño Electrónico, y el \textbf{cilindro de
+inyección} (termopar, calentamiento, regulador de temperatura) para Proyecto de Módulo~3.

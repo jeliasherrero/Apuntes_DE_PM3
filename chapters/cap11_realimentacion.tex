@@ -1,0 +1,132 @@
+\chapter{Control por realimentación de estado}
+\label{cap:realimentacion}
+
+\section{Ley de control por realimentación de estado}
+
+Si el sistema es controlable (\cref{sec:controlabilidad}), se puede diseñar una ley de control
+que realimenta \textbf{todo el vector de estado}, no solo la salida:
+
+\begin{equation}
+u(k) = -L\,\mathbf{x}(k),
+\end{equation}
+
+de forma que el sistema en lazo cerrado queda
+
+\begin{equation}
+\mathbf{x}(k+1) = (F-GL)\,\mathbf{x}(k),
+\end{equation}
+
+y los polos en lazo cerrado son los autovalores de $F-GL$. El problema de diseño consiste en
+elegir $L$ para que esos autovalores coincidan con unos polos deseados. En MATLAB, esto se
+resuelve con
+
+\begin{equation}
+L = \texttt{place}(F,\,G,\,\text{polos deseados}),
+\end{equation}
+
+o, alternativamente, con la \textbf{fórmula de Ackermann}, que expresa $L$ directamente a partir
+de la matriz de controlabilidad.
+
+\begin{notabox}
+Cuando el sistema tiene más de una entrada (MIMO), la asignación de polos admite múltiples
+soluciones para $L$. En ese caso, \texttt{place} devuelve la solución de \textbf{norma mínima}
+(la matriz $L$ ``más cercana al origen'' entre todas las que cumplen la especificación de
+polos), como criterio razonable por defecto.
+\end{notabox}
+
+\subsection{Elección de los polos deseados}
+
+Una forma práctica de elegir los polos deseados es imponer una especificación de \textbf{segundo
+orden dominante}: por ejemplo, sin sobreoscilación ($\xi=1$, polo doble real en $s=-\omega_n$),
+con $\omega_n$ elegida a partir del tiempo de establecimiento deseado $t_r$ mediante la regla
+práctica
+
+\begin{equation}
+\omega_n\, t_r \approx 4{,}75.
+\end{equation}
+
+Si el sistema tiene orden mayor que 2, los polos adicionales se sitúan bien alejados hacia la
+izquierda (mucho más rápidos y, por tanto, dominados por los dos polos principales).
+
+\section{Control \emph{dead-beat} de estado completo}
+
+Llevando el razonamiento al extremo, se pueden situar \textbf{todos} los polos en lazo cerrado
+en el origen del plano $z$ ($z=0$, equivalente a $s\to-\infty$): esto es el
+\textbf{control \emph{dead-beat}}. Un sistema así diseñado alcanza el estado de consigna
+exactamente en $n$ periodos de muestreo, siendo $n$ el orden del sistema.
+
+\begin{notabox}[title={El precio del dead-beat}]
+Aunque resulta muy atractivo en teoría, el control dead-beat exige --- especialmente en el
+primer periodo --- acciones de control muy superiores a lo que el hardware real puede entregar.
+Cuando el actuador satura, el comportamiento real es peor (más lento, con posible sobreoscilación
+severa) que el de un diseño más conservador que nunca pretendió ser tan agresivo. Es un ejemplo
+claro de que optimizar en el modelo sin considerar los límites físicos reales puede ser
+contraproducente.
+\end{notabox}
+
+\section{Seguimiento de referencia: la ganancia de prealimentación $L_c$}
+
+La ley $u(k)=-L\mathbf{x}(k)$ solo lleva el estado al origen (regulación). Para poder dar una
+consigna $r$ distinta de cero a una variable de estado concreta se añade una ganancia de
+prealimentación $L_c$:
+
+\begin{equation}
+u(k) = -L\,\mathbf{x}(k) + L_c\, r(k).
+\end{equation}
+
+\begin{notabox}[title={A qué variable se da la consigna}]
+Antes de calcular $L_c$ hace falta decidir \textbf{a qué variable de estado} (y en qué
+unidades) se le va a dar consigna. Esto se expresa mediante una matriz de selección $C_x$
+análoga a la matriz de salida $C$: por ejemplo, si la referencia se aplica sobre la tercera
+variable de estado, $C_x = \begin{pmatrix}0 & 0 & 1\end{pmatrix}$, de forma que
+$Y_x = C_x\,\mathbf{x} = x_3$. Si se quiere dar consigna sobre dos variables de estado
+simultáneamente, $C_x$ tendrá dos filas, cada una seleccionando la variable correspondiente.
+\end{notabox}
+
+\section{Eliminación del error en régimen permanente: esquema con integradores}
+
+Igual que en control clásico el regulador P (o PD) no anula el error permanente frente a
+perturbaciones, la realimentación de estado pura tampoco lo hace. La solución es análoga:
+\textbf{ampliar el vector de estado} con la integral del error,
+
+\begin{equation}
+x_I(k+1) = x_I(k) + e(k), \qquad e(k) = r(k) - C_x\,\mathbf{x}(k),
+\end{equation}
+
+y diseñar la realimentación sobre el \textbf{estado ampliado} $\big(\mathbf{x}^\top,\,
+x_I\big)^\top$, de orden $n+n_r$ (siendo $n_r$ el número de variables a las que se da consigna
+con acción integral). Las matrices ampliadas del sistema toman la forma
+
+\begin{equation}
+F_{\text{ampl}} = \begin{pmatrix}F & 0 \\ -C_x & I\end{pmatrix},
+\qquad
+G_{\text{ampl}} = \begin{pmatrix}G \\ 0\end{pmatrix},
+\end{equation}
+
+y la ganancia $L$ resultante, calculada de nuevo con \texttt{place} sobre
+$(F_{\text{ampl}},G_{\text{ampl}})$, incluye ahora una componente adicional que actúa sobre el
+estado integral. La ley de control final conserva la forma
+
+\begin{equation}
+u(k) = -L\,\mathbf{x}(k) + L_c\, r(k),
+\end{equation}
+
+pero con $L$ ya diseñada sobre el sistema ampliado, de forma que el error de posición frente a
+consignas constantes y perturbaciones constantes queda anulado en régimen permanente.
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw,thick,minimum width=1.4cm,minimum height=0.8cm,font=\small},
+  sum/.style={draw,circle,minimum size=0.5cm,font=\small},>=Triangle]
+\node[sum] (s) {};
+\node[block, right=0.9cm of s] (int) {$\int$};
+\node[block, right=0.9cm of int] (planta) {SISTEMA};
+\node[block, below=1.1cm of planta] (l) {$L$};
+\draw[->] ($(s)+(-1.3,0)$) -- node[above,font=\small]{$r$} (s);
+\draw[->] (s) -- (int);
+\draw[->] (int) -- (planta);
+\draw[->] (planta) -- ++(1.3,0) node[right,font=\small]{$z$};
+\draw[->] (planta.south) -- (l.east);
+\draw[->] (l.west) -| (s.south);
+\end{tikzpicture}
+\end{center}

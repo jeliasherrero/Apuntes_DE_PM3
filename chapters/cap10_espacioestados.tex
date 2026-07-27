@@ -1,0 +1,187 @@
+\chapter{Representación en espacio de estados}
+\label{cap:espacioestados}
+
+\section{El modelo general}
+
+La representación en espacio de estados generaliza la ecuación ya introducida en el
+\cref{cap:modelado}, incorporando de forma explícita las perturbaciones $P$ que actúan sobre el
+sistema pero que no son variables de control:
+
+\begin{equation}
+\dot{\mathbf{x}} = A\mathbf{x} + B\mathbf{u} + B_p\, P.
+\end{equation}
+
+Frente a la \FdT{}, el espacio de estados (SS) tiene una ventaja importante: permite construir
+algoritmos que \textbf{estimen} variables internas del sistema que no se miden directamente
+(como una corriente $I$ interna) y/o perturbaciones que no se conocen ni se controlan
+(como el rozamiento seco). Esta es la motivación principal para trabajar en SS con el ejemplo
+del flotador: el modelo en espacio de estados habilita técnicas de control avanzadas
+(realimentación de estado, observadores, control óptimo) que hacen que el sistema funcione
+mejor que con un simple regulador clásico.
+
+\subsection{Elección de las variables de estado}
+
+Decidir \textbf{cuántas} variables de estado necesita un modelo depende de la abstracción
+matemática que se quiera hacer, no solo del sistema físico en sí:
+
+\begin{ejbox}[title={Número de variables de estado según la aplicación}]
+Para un mismo eje mecánico, si la aplicación es un posicionador de salón de actos (solo importa
+la posición angular $\theta$) basta con modelar hasta la segunda derivada,
+$\theta\to\dot\theta\to\ddot\theta$; si la aplicación es un ascensor, en cambio, solo importa la
+velocidad $\dot\theta$ ($\omega$), y basta modelar hasta $\ddot\theta$. Si además se necesita
+modelar la corriente $i$ del motor con una derivada, el orden total del modelo aumenta en
+consecuencia. Aun así, se busca siempre el modelo \textbf{más sencillo posible que cumpla} el
+objetivo: por ejemplo, si la constante de tiempo eléctrica del motor es mucho menor que la
+mecánica ($L_i \ll R_i$, sin ser estrictamente nula), se puede despreciar la dinámica eléctrica
+y trabajar con un modelo de orden 2 en lugar de 3.
+\end{ejbox}
+
+\begin{defbox}[title={Cuántas variables de estado: cotas}]
+\begin{itemize}[nosep]
+  \item Es \textbf{imposible} construir un modelo con \textbf{menos} variables de estado que el
+  orden real del sistema.
+  \item Es \textbf{posible} construir un modelo con \textbf{más} variables que el orden del
+  sistema, pero el modelo resultante --- aunque sea matemáticamente correcto --- no tendrá
+  propiedades útiles de controlabilidad ni observabilidad: esas propiedades no servirán para
+  nada en un modelo sobredimensionado de forma artificial.
+\end{itemize}
+\end{defbox}
+
+\begin{ejbox}[title={De la ecuación física al modelo de estado: eje motorizado}]
+Para un eje con inercia $J$, fricción viscosa $f$ y una perturbación de rozamiento seco
+$\gamma$, el balance de pares da
+
+\begin{equation}
+\Gamma = J\ddot\theta + f\dot\theta + \gamma,
+\end{equation}
+
+donde $\gamma$ se trata como una \textbf{variable de entrada adicional}, de perturbación. Como
+la corriente $i$ no es ni variable de estado ni entrada del modelo reducido, debe sustituirse en
+las ecuaciones (solo pueden aparecer entradas y variables de estado). El modelo resultante es
+
+\begin{equation}
+\begin{pmatrix}\dot\theta \\ \ddot\theta\end{pmatrix}
+= \underbrace{\begin{pmatrix}0 & 1 \\ 0 & \cdot\end{pmatrix}}_{A}
+\begin{pmatrix}\theta \\ \dot\theta\end{pmatrix}
++ \underbrace{\begin{pmatrix}0\\ \cdot\end{pmatrix}}_{B} u
++ \begin{pmatrix}0\\ -1/J\end{pmatrix}\Gamma(t).
+\end{equation}
+
+La matriz $B$ indica, precisamente, \textbf{con qué entradas disponibles se puede controlar} el
+sistema.
+\end{ejbox}
+
+\section{Discretización}
+
+Para implementar el modelo en un microcontrolador hace falta su versión en tiempo discreto,
+
+\begin{equation}
+\mathbf{x}(k+1) = F\,\mathbf{x}(k) + G\,\mathbf{u}(k).
+\end{equation}
+
+Existen dos vías habituales:
+
+\begin{itemize}
+  \item \textbf{Aproximación de Euler} (discretización aproximada, válida si $T$ es pequeño
+  frente a la dinámica del sistema): sustituyendo $\dot{\mathbf x}\approx
+  (\mathbf x(k+1)-\mathbf x(k))/T$,
+  \begin{equation}
+  \mathbf{x}(k+1) = (I + AT)\,\mathbf{x}(k) + BT\,\mathbf{u}(k).
+  \end{equation}
+  \item \textbf{Discretización exacta} con retenedor de orden cero, mediante la exponencial de
+  matriz; en MATLAB, \texttt{[F,G] = c2d(A,B,T)}.
+\end{itemize}
+
+\section{Polos del sistema y estabilidad}
+
+\begin{center}
+\begin{tabular}{@{}l p{10.5cm}@{}}
+\toprule
+Dominio & Condición de polo / estabilidad \\
+\midrule
+Continuo & $|sI-A|=0$ (autovalores de $A$, \texttt{eig(A)} en MATLAB); estable si
+$\operatorname{Re}(\lambda)<0$ \\[4pt]
+Discreto & $|zI-F|=0$ (autovalores de $F$); estable si $|\lambda|<1$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{notabox}
+Un sistema naturalmente estable en tiempo continuo puede volverse inestable al discretizarlo si
+el periodo de muestreo $T$ es demasiado grande: conviene comprobar siempre la estabilidad del
+modelo discreto, no solo la del continuo.
+\end{notabox}
+
+El \textbf{régimen permanente} se alcanza cuando $\dot{\mathbf x}(t)=0$ (continuo) o
+$\mathbf{x}(k+1)=\mathbf{x}(k)$ (discreto). Los valores de régimen permanente tienen las
+unidades propias de cada variable de estado o de salida.
+
+\section{Controlabilidad}
+\label{sec:controlabilidad}
+
+\begin{defbox}[title={Controlabilidad}]
+Un sistema es \textbf{controlable} si, partiendo de cualquier estado, existe una secuencia de
+entradas capaz de llevarlo a cualquier otro estado deseado en un número finito de pasos.
+\end{defbox}
+
+Encadenando la ecuación de estado discreta,
+
+\begin{equation}
+\mathbf{x}(1) = F\mathbf{x}(0)+G\mathbf{u}(0), \qquad
+\mathbf{x}(2) = F\mathbf{x}(1)+G\mathbf{u}(1), \qquad \dots
+\end{equation}
+
+se llega a que llevar el sistema a un estado dado en $k$ pasos requiere resolver un sistema de
+ecuaciones cuya matriz de coeficientes es la \textbf{matriz de controlabilidad},
+
+\begin{equation}
+\mathcal{C} = \big(G \mid FG \mid F^2 G \mid \dots \mid F^{k-1}G\big), \qquad \text{tamaño }
+n\times(k\cdot m),
+\end{equation}
+
+con $n$ el orden del sistema y $m$ el número de entradas. Se tiene:
+
+\begin{itemize}[nosep]
+  \item si $\operatorname{rango}(\mathcal{C}) = n$: el sistema es \textbf{controlable};
+  \item si $k<n$: el sistema de ecuaciones no tiene solución (más incógnitas efectivas que
+  ecuaciones);
+  \item si $k=n$: la matriz de controlabilidad es cuadrada; si además tiene rango completo, es
+  invertible, y $k=n$ es el \textbf{número mínimo de periodos de muestreo} en el que se puede
+  llevar el sistema a un estado arbitrario;
+  \item en la práctica interesa trabajar con $k>n$ (más periodos de los estrictamente
+  necesarios), lo que da múltiples soluciones posibles y, con ellas, más grados de libertad para
+  elegir la mejor (por ejemplo, la que exige menor esfuerzo de control).
+\end{itemize}
+
+\begin{ejbox}[title={Un caso de no controlabilidad}]
+El sistema $G(s) = \dfrac{(s+a)}{(s+a)(s-b)(s+c)}$ tiene una cancelación implícita de un polo
+con un cero. El modo asociado al polo $s=-a$ cancelado no es controlable: por mucho que se
+actúe sobre la entrada, ese modo no se puede modificar desde fuera.
+\end{ejbox}
+
+\section{Observabilidad}
+\label{sec:observabilidad}
+
+\begin{defbox}[title={Observabilidad}]
+Un sistema es \textbf{observable} si, a partir de las medidas disponibles a la salida, es
+posible \textbf{reconstruir} (estimar) el valor de todas las variables de estado, incluidas
+aquellas que no se miden directamente.
+\end{defbox}
+
+Análogamente a la controlabilidad, se construye una \textbf{matriz de observabilidad}
+$\Theta$ (a partir de $C$ y $F$) y se comprueba su rango:
+
+\begin{equation}
+\operatorname{rango}(\Theta) = n \;\Longrightarrow\; \text{sistema \textbf{observable}}
+\end{equation}
+lo que significa que se puede construir un algoritmo (un \textbf{observador}) que estime, a
+partir de las medidas disponibles, todas las variables de estado.
+
+\begin{ejbox}[title={El flotador: qué se mide y qué se estima}]
+En el flotador se mide la posición $z(t)$ (variable ``víctima'') pero no la corriente $I(t)$ ni
+ciertas perturbaciones. Si el sistema es observable, se puede construir un algoritmo (observador,
+véase el \cref{cap:observadores}) que produzca estimaciones $\hat I(t)$, $\hat x_2(t)$, etc., a
+partir de la única medida disponible $z(t)$. Como margen de seguridad, en la práctica conviene
+disponer de más muestras que el mínimo necesario ($k>n$), ya que medir una única vez lo justo
+exige elegir muy bien qué y cuándo se mide.
+\end{ejbox}

@@ -1,0 +1,543 @@
+\chapter{Compatibilidad electromagnética y diseño de PCB}
+\label{cap:emc}
+
+\section{Introducción}
+
+Al pasar del esquemático a la placa física aparecen fenómenos que el esquemático, por sí solo,
+no captura: las pistas de cobre no son conductores ideales, y su geometría introduce
+inductancias y capacidades \textbf{parásitas} que pueden degradar seriamente el comportamiento
+del circuito. Se estudia primero qué es físicamente una PCB y cómo se organiza su diseño
+(\emph{placement} y \emph{routing}), y a continuación tres problemas típicos de compatibilidad
+electromagnética (EMC/EMI) --- parásitos de pista, impedancia común y diafonía --- junto con las
+reglas prácticas (\emph{priority rules}) que guían el diseño físico.
+
+\section{La placa de circuito impreso}
+
+Hasta ahora el circuito se ha representado como un esquema de líneas que unen componentes; en
+la práctica, esas conexiones no son cables sueltos, sino \textbf{tiras de cobre pegadas y
+grabadas} sobre una placa rígida --- eso es, físicamente, una PCB (\emph{printed circuit
+board}). Una \textbf{pista} (\emph{trace}) es exactamente el equivalente de un cable, solo que
+impreso: una tira plana de cobre, de anchura y longitud fijas una vez fabricada la placa, que
+conduce la corriente entre dos puntos igual que lo haría un hilo conductor (con su propia
+resistencia e inductancia, como se verá más adelante).
+
+Una PCB es un sustrato dieléctrico (aislante) laminado con una o varias capas de cobre grabadas
+en forma de pistas. Puede ser \textbf{monocapa} (una única cara con cobre) o \textbf{multicapa}
+(2, 4, 6, 8, 10\ldots capas, algunas de ellas ocultas en el interior de la placa), lo que permite
+repartir señales, alimentación y planos de masa en niveles distintos:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, y=0.4cm]
+\draw[pattern=north east lines] (0,3.6) rectangle (2.8,4.4);
+\node[right] at (2.9,4) {monocapa (1 cara de cobre)};
+
+\draw[pattern=north east lines] (0,1.2) rectangle (2.8,1.8);
+\draw[fill=white] (0,0.6) rectangle (2.8,1.2);
+\draw[pattern=north east lines] (0,0) rectangle (2.8,0.6);
+\node[right] at (2.9,0.9) {multicapa (2, 4, 6, 8, 10\ldots)};
+\end{tikzpicture}
+\end{center}
+
+\begin{defbox}[title={Las caras de la placa}]
+Toda placa tiene dos superficies exteriores: la \textbf{cara superior}, donde habitualmente se
+colocan los componentes, y la \textbf{cara inferior}, donde habitualmente se suelda. En una
+placa \textbf{monocapa} solo una de esas dos caras tiene cobre (de ahí que también se la llame
+placa ``de una cara''); en una placa de \textbf{doble cara} ambas superficies tienen cobre y
+pueden llevar pistas; en una placa \textbf{multicapa} existen, además, capas de cobre internas,
+inaccesibles salvo a través de una vía.
+\end{defbox}
+
+\begin{notabox}[title={Por qué importan las caras: dos pistas nunca pueden cruzarse}]
+Dentro de \textbf{una misma cara}, dos pistas jamás pueden cruzarse: si se tocan, quedan unidas
+eléctricamente (un cortocircuito no deseado). Si el esquemático necesita que dos conexiones se
+crucen sin unirse, solo hay dos soluciones:
+\begin{itemize}[nosep]
+  \item llevar una de las dos pistas a \textbf{otra cara} a través de una vía --- solo posible
+  en placas de doble cara o multicapa;
+  \item en una placa realmente monocapa, tender un \textbf{puente} (\emph{jumper}): un cable
+  suelto, soldado por encima, que salva el cruce como un pequeño ``paso elevado''.
+\end{itemize}
+Esta es la razón por la que los circuitos con cierta complejidad necesitan, como mínimo, doble
+cara: en monocapa, cada cruce se paga con un puente adicional, y un circuito con muchos cruces
+se vuelve poco práctico de rutar en una sola cara.
+\end{notabox}
+
+\begin{itemize}[nosep]
+  \item \textbf{Dieléctrico}: habitualmente epoxi-fibra de vidrio (\emph{FR4}), de
+  $1{,}6\,\mathrm{mm}$ ($1/16$\hbox{''}) de espesor y $\varepsilon_r\approx 4{,}7$; en
+  aplicaciones de alta frecuencia se usa teflón ($\varepsilon_r\approx 2{,}3$), más caro pero con
+  menores pérdidas.
+  \item \textbf{Cobre}: su espesor se expresa habitualmente como un peso por superficie, en
+  \textbf{onzas} por pie cuadrado; la relación con el espesor físico es lineal:
+  $1\,\text{oz}\to 35\,\mu\mathrm{m}$ ($0{,}035\,\mathrm{mm}$), $2\,\text{oz}\to
+  70\,\mu\mathrm{m}$ ($0{,}070\,\mathrm{mm}$).
+\end{itemize}
+
+\begin{defbox}[title={Vocabulario básico de una PCB}]
+\begin{itemize}[nosep]
+  \item \textbf{Pista} (\emph{trace}): el equivalente físico de un cable, en cobre.
+  \item \textbf{Pad}: zona de cobre donde se suelda un terminal; puede ser \textbf{through-hole}
+  (con taladro que atraviesa la placa) o de \textbf{montaje superficial} (SMD).
+  \item \textbf{Vía}: taladro que conecta pistas de distintas capas; puede ser
+  \textbf{metalizado} (\emph{plated through hole}, PTH, conduce corriente) o \textbf{no
+  metalizado} (NPTH, únicamente mecánico).
+  \item \textbf{Footprint}: la huella física (pads más serigrafía) que corresponde a un símbolo
+  esquemático concreto.
+  \item \textbf{Serigrafía} (\emph{silkscreen}): capa impresa de referencias y marcas, de ayuda
+  en el montaje.
+  \item \textbf{Máscara} (\emph{soldermask}): barniz que cubre el cobre salvo en los pads, para
+  evitar cortocircuitos de soldadura.
+  \item \textbf{Plano}: una zona extensa de cobre dedicada por completo a una única señal
+  (habitualmente masa o alimentación).
+\end{itemize}
+\end{defbox}
+
+Los prototipos de PCB se fabrican habitualmente por \textbf{fresado} mecánico o por
+\textbf{láser}; en producción industrial se emplea la vía \textbf{electroquímica}
+(\emph{etching}): un ataque químico elimina el cobre no protegido por la máscara.
+
+\section{Encapsulados}
+
+Un mismo componente (mismo símbolo esquemático) puede fabricarse en \textbf{distintos
+encapsulados} físicos, cada uno con su propio \emph{footprint}: por ejemplo, un regulador de
+tensión de tres terminales como el LM7805 puede montarse en TO-3, TO-220 o TO-92, según la
+potencia a disipar y el tipo de montaje elegido. La relación entre símbolo y \emph{footprint}
+no es, por tanto, uno a uno: el símbolo describe la función eléctrica; el \emph{footprint}
+describe una encapsulación física concreta de esa función.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[thick, font=\scriptsize]
+% TO-92
+\begin{scope}
+\draw (0,0.9) arc (180:0:0.5 and 0.5) -- (1,0) -- (0,0) -- cycle;
+\foreach \x in {0.25,0.5,0.75} \draw (\x,0) -- (\x,-0.4);
+\node[below] at (0.5,-0.55) {TO-92};
+\end{scope}
+% TO-220
+\begin{scope}[xshift=2.1cm]
+\draw (0,0) rectangle (1.1,1.3);
+\draw (0.55,1.0) circle (0.1);
+\foreach \x in {0.2,0.55,0.9} \draw (\x,0) -- (\x,-0.4);
+\node[below] at (0.55,-0.55) {TO-220};
+\end{scope}
+% TO-3
+\begin{scope}[xshift=4.2cm]
+\draw (0.55,0.65) ellipse (0.65 and 0.55);
+\draw (0.15,0.65) circle (0.05);
+\draw (0.95,0.65) circle (0.05);
+\draw (0.4,0.05) -- (0.4,-0.35);
+\draw (0.7,0.05) -- (0.7,-0.35);
+\node[below] at (0.55,-0.55) {TO-3};
+\end{scope}
+% SMD
+\begin{scope}[xshift=6.4cm]
+\draw[fill=black!75] (0,0.3) rectangle (0.9,0.9);
+\draw (-0.2,0) rectangle (0.15,0.3);
+\draw (0.75,0) rectangle (1.1,0.3);
+\node[below] at (0.45,-0.55) {SMD};
+\end{scope}
+\end{tikzpicture}
+\caption{Ejemplos de encapsulados: montaje convencional --- TO-92, TO-220, TO-3 --- frente a
+montaje superficial (SMD).}
+\end{figure}
+
+Existen, fundamentalmente, dos familias de montaje:
+
+\begin{itemize}[nosep]
+  \item \textbf{Montaje convencional} (\emph{through-hole}, THT): terminales \textbf{axiales} o
+  \textbf{radiales} que atraviesan la placa; la soldadura se realiza en la cara opuesta al
+  componente.
+  \item \textbf{Montaje superficial} (SMD): el componente se suelda directamente sobre pads, sin
+  taladro, en la misma cara; permite mayor densidad de integración.
+\end{itemize}
+
+\begin{defbox}[title={¿Qué es soldar?}]
+La \textbf{soldadura} electrónica es una aleación de bajo punto de fusión (mayoritariamente
+estaño) que se funde con calor y se aplica sobre la unión entre el terminal del componente y el
+cobre de la placa. Al enfriarse y solidificar, forma a la vez una \textbf{sujeción mecánica} y
+una \textbf{conexión eléctrica} de muy baja resistencia entre ambos.
+\end{defbox}
+
+\paragraph{Soldadura en montaje convencional (THT).} El terminal se inserta por la cara
+superior a través del taladro, y la soldadura se aplica desde la cara inferior: el estaño
+fundido moja el terminal y el borde metalizado del taladro (PTH) y, al enfriarse, los une en un
+único bloque sólido.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+\draw[fill=black!12] (0,0) rectangle (3,0.35);
+\draw[fill=white] (1.4,-0.05) rectangle (1.6,0.4);
+\draw (1.0,0.35) rectangle (2.0,1.0);
+\node at (1.5,0.68) {componente};
+\draw[very thick] (1.5,0.35) -- (1.5,-0.2);
+\draw[very thick] (0.9,-0.02) -- (2.1,-0.02);
+\draw[fill=black!55] (1.25,-0.02) -- (1.75,-0.02) -- (1.5,-0.4) -- cycle;
+\node[above] at (1.5,1.05) {cara superior (componentes)};
+\node[below,align=center] at (1.5,-0.55) {cara inferior\\(soldadura)};
+\end{tikzpicture}
+\end{center}
+
+\begin{notabox}
+En montaje convencional conviene \textbf{evitar terminales largos} entre el cuerpo del
+componente y el pad: además de ser más frágiles mecánicamente, un terminal largo es, a todos los
+efectos, una pista más --- con su propia resistencia e inductancia parásita, como se estudia
+más adelante en este capítulo.
+\end{notabox}
+
+\paragraph{Soldadura en montaje superficial (SMD).} No hay taladro: primero se deposita una
+pequeña cantidad de \emph{pasta de soldadura} sobre el pad, después se coloca el componente
+encima, y por último se calienta el conjunto (\emph{reflow}) hasta que la pasta funde y moja a
+la vez el pad y el terminal. Componente, pad y soldadura quedan, así, en una única cara.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+\draw[fill=black!12] (0,0) rectangle (3,0.35);
+\draw[very thick] (1.0,0.35) -- (1.3,0.35);
+\draw[very thick] (1.7,0.35) -- (2.0,0.35);
+\draw[fill=black!70] (1.2,0.35) rectangle (1.8,0.55);
+\draw[fill=black!45] (1.1,0.35) -- (1.3,0.35) -- (1.2,0.5) -- cycle;
+\draw[fill=black!45] (1.9,0.35) -- (1.7,0.35) -- (1.8,0.5) -- cycle;
+\node[above] at (1.5,0.85) {sin taladro: todo en una cara};
+\end{tikzpicture}
+\end{center}
+
+\begin{notabox}[title={Consecuencia para el diseño del PCB}]
+El montaje convencional necesita un taladro por terminal --- lo que encarece la fabricación y
+exige pads más grandes --- y, en la práctica, solo permite poblar de componentes una cara de la
+placa (los terminales atraviesan la otra). El montaje superficial no necesita taladros, admite
+pads mucho más pequeños y permite colocar componentes en \textbf{ambas} caras de la placa a la
+vez, a costa de una unión mecánica más débil y de ser más difícil de soldar o reparar a mano.
+\end{notabox}
+
+\section{Placement}
+
+Antes de rutar ninguna pista es necesario decidir \textbf{dónde} va cada componente. El
+procedimiento habitual sigue estas fases:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Contorno} (\emph{outline}): definir el tamaño y la forma física de la placa
+  --- dimensiones mecánicas, conectores, taladros de fijación.
+  \item \textbf{Floor planning}: dividir la placa en zonas funcionales (alimentación, analógica,
+  digital, RF, potencia\ldots) y decidir la posición relativa de cada bloque.
+  \item \textbf{Componentes fijos y críticos}: colocar primero aquellos con posición restringida
+  (conectores externos, elementos mecánicos) y fijar el \textbf{centroide} de cada bloque
+  funcional.
+  \item \textbf{Placement relativo dentro de cada bloque}: esquema de \textbf{``satélites y
+  sol''} (\emph{suns}), en el que los componentes secundarios (resistencias, condensadores de
+  desacoplo\ldots) se colocan alrededor del componente principal del bloque (un integrado, un
+  transistor de potencia).
+  \item \textbf{Espaciado y orientación}: dejar margen alrededor de los componentes que disipan
+  calor.
+  \item \textbf{Accesibilidad y fabricabilidad}: dejar \emph{test points} accesibles, facilitar
+  el acceso a componentes que puedan necesitar sustitución, y evitar posiciones difíciles de
+  soldar o reparar.
+\end{enumerate}
+
+\section{Primer problema: parásitos de pista}
+
+Toda pista de cobre tiene una autoinducción $L_s$ no despreciable. La tensión entre sus extremos
+no es, por tanto, únicamente la caída resistiva:
+
+\begin{equation}
+V_T = I_T\cdot R + L_s\,\frac{dI_T}{dt}.
+\end{equation}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[>=Triangle]
+\draw[fill=gray!25] (0,0) -- (3.2,0.9) -- (3.2,1.25) -- (0,0.35) -- cycle;
+\node[font=\small] at (1.6,0.2) {$I_T$};
+\draw[->,thick] (0.3,1.6) -- (2.9,1.9) node[midway,above,font=\small]{$V_{\text{track}}$};
+\node[below,font=\small] at (1.6,-0.3) {pista con inductancia parásita $L_s$};
+\end{tikzpicture}
+\end{figure}
+
+El término $L_s\,dI_T/dt$ es una \textbf{autoinducción}: solo aparece cuando la corriente
+\emph{cambia}. En un circuito con conmutaciones rápidas (\emph{circuito ruidoso}, típicamente un
+driver o una etapa de potencia conmutada, que consume corriente de forma impulsiva en cada
+conmutación) $dI/dt$ es grande, y por tanto también lo es la caída de tensión parásita: lo que
+sale de la fuente ya no llega igual al componente, ni en la ida ni en la vuelta.
+
+\begin{notabox}
+\textbf{Solución}: en las pistas por las que circula una $I_T$ elevada o con $dI_T/dt$ grande,
+hay que \textbf{reducir $R$ y $L_s$}. Esto se traduce en varias reglas de diseño físico:
+\begin{itemize}[nosep]
+  \item pistas \textbf{cortas y anchas} ($\ell$ pequeña, $w$ grande);
+  \item camino de \textbf{retorno cercano al camino de ida}, para minimizar el área de la
+  espira y, con ella, la inductancia asociada;
+  \item evitar ángulos de $90^\circ$ en el trazado (preferir $45^\circ$): una esquina recta
+  concentra el campo y añade discontinuidad de impedancia;
+  \item evitar \textbf{vías} en el camino crítico, especialmente si $I_T$ o $dI_T/dt$ son
+  grandes: cada vía es una discontinuidad adicional de impedancia;
+  \item si $I_T$ es elevada, mantener el camino de ida y el de vuelta en la \textbf{misma cara}
+  de la placa.
+\end{itemize}
+\end{notabox}
+
+\section{Segundo problema: impedancia común}
+
+Cuando dos circuitos comparten un mismo tramo de pista de retorno a masa, ese tramo introduce
+una \textbf{impedancia común}. Ambas corrientes de retorno confluyen y recorren juntas ese
+tramo compartido antes de llegar a la masa real:
+
+\begin{equation}
+I_T = I_1+I_2, \qquad
+V_1 = V_{CC} - \Big(I_T R + L\,\frac{dI_T}{dt}\Big)_{\text{tramo común}}.
+\end{equation}
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle, font=\small]
+\node (vcc) at (1.2,2.6) {$+V_{CC}$};
+\node[draw,minimum width=0.3cm,minimum height=0.7cm] (b1) at (0.2,1.6) {$1$};
+\node[draw,minimum width=0.3cm,minimum height=0.7cm] (b2) at (2.2,1.6) {$2$};
+\draw (vcc) -- (b1.north);
+\draw (vcc) -- (b2.north);
+\node[left,font=\scriptsize] at (b1.south) {$I_1$};
+\node[right,font=\scriptsize] at (b2.south) {$I_2$};
+\coordinate (j) at (1.2,0.9);
+\draw (b1.south) |- (j);
+\draw (b2.south) |- (j);
+\node[circle,fill,inner sep=1pt] at (j) {};
+\draw[very thick] (j) -- (1.2,0.1) node[below]{GND real};
+\draw[decorate,decoration={brace,amplitude=4pt},thick] (1.55,0.9) -- (1.55,0.1)
+  node[midway,right=6pt,font=\scriptsize,align=left]{tramo común ($R,L$)\\recorrido por
+  $I_T=I_1+I_2$};
+\end{tikzpicture}
+\end{center}
+
+El punto clave es que $V_1$ --- la tensión que realmente recibe el circuito~1 --- no depende
+únicamente de $I_1$, sino de $I_T=I_1+I_2$: aunque el circuito~1 (víctima) mantenga su propio
+consumo constante, si el circuito~2 (agresor) varía su corriente, la caída de tensión en el
+tramo común cambia, y con ella $V_1$. El circuito~1 ``ve'' ruido que no ha generado él mismo.
+El nodo marcado en el dibujo es la referencia de masa \emph{local} del circuito~1: por culpa
+del tramo compartido, esa referencia ya no coincide con la masa real (GND), sino que flota una
+cantidad $I_T R + L\,dI_T/dt$ por encima de ella.
+
+\begin{notabox}[title={Solución: conexión en estrella (\emph{single point ground})}]
+La solución consiste en que \textbf{no existan pistas de corriente compartidas}: cada rama
+consumidora se conecta de forma independiente a un único punto común de masa.
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle, font=\small]
+\node (vcc) at (1.5,2.2) {$+V_{CC}$};
+\node[draw,minimum width=0.3cm,minimum height=0.7cm] (r1) at (0.3,1.2) {};
+\node[draw,minimum width=0.3cm,minimum height=0.7cm] (r2) at (1.5,1.2) {};
+\node[draw,minimum width=0.3cm,minimum height=0.7cm] (r3) at (2.7,1.2) {};
+\node[circle,fill,inner sep=1pt] (star) at (1.5,0) {};
+\node[below] at (star) {GND};
+\draw (vcc) -- (r1); \draw (vcc) -- (r2); \draw (vcc) -- (r3);
+\draw (r1) -- (star); \draw (r2) -- (star); \draw (r3) -- (star);
+\node[left] at (r1.south) {$I_1$};
+\node[left] at (r2.south) {$I_2$};
+\node[right] at (r3.south) {$I_3$};
+\end{tikzpicture}
+\end{center}
+
+Ahora bien, estas reglas deben aplicarse \textbf{con criterio de prioridad (``PRI'')},
+únicamente donde realmente hagan falta: aplicarlas de forma indiscriminada en todo el circuito
+puede hacer inviable el diseño (rutado imposible, exceso de capas, etc.). Quedará peor la parte
+del circuito que no se trate de forma prioritaria, pero precisamente por eso no forma parte de
+lo prioritario.
+\end{notabox}
+
+\section{Tercer problema: diafonía (\emph{crosstalk})}
+
+Cuando dos pistas discurren próximas y paralelas aparece un \textbf{acoplamiento electromagnético
+no deseado} entre ellas, ya sea en la misma capa o entre capas adyacentes:
+
+\begin{itemize}[nosep]
+  \item Acoplamiento \textbf{magnético} en campo cercano (bobinas acopladas, efecto
+  transformador), modelable mediante una inductancia mutua $L_s$.
+  \item Acoplamiento \textbf{capacitivo}, si existe una $dV/dt$ apreciable, modelable mediante
+  una capacidad parásita $C_s$.
+\end{itemize}
+
+\begin{center}
+\begin{circuitikz}[scale=0.95, european]
+\draw (0,2) to[L,l=$L_s$] (2,2) to[short] (3.4,2) to[L] (5.4,2);
+\draw (0,1) to[short] (2,1) to[short] (3.4,1) to[short] (5.4,1);
+\draw (2,2) to[C,l=$C_s$] (2,1);
+\draw (3.4,2) to[C,l_=$C_s$] (3.4,1);
+\end{circuitikz}
+\end{center}
+
+\begin{defbox}[title={Lo relevante no es la magnitud, es la velocidad de cambio}]
+El problema de la diafonía no aparece porque $V$ o $I$ sean grandes, sino porque
+\textbf{varían muy rápido}: $dV/dt$ o $dI/dt$ elevados. Ejemplos típicos son las ondas
+cuadradas (relojes, buses digitales) y los convertidores DC-DC conmutados.
+\end{defbox}
+
+Según en qué extremo de la pista víctima se mida el ruido acoplado, se distingue entre
+\textbf{NEXT} (\emph{near-end crosstalk}, ruido en el extremo emisor de la señal) y
+\textbf{FEXT} (\emph{far-end crosstalk}, ruido en el extremo receptor).
+
+\subsection{Soluciones}
+
+\paragraph{A) Separación física.} La intensidad del acoplamiento decae con la distancia $d$
+entre pistas: si $d$ aumenta, la capacidad/inductancia parásita de acoplamiento disminuye.
+
+\paragraph{B) Blindaje (\emph{shielding}).} Se rodea la pista víctima (o el cable) con una
+pantalla conectada a masa, de forma que el $dI/dt$ o $dV/dt$ ruidoso se cierra sobre el
+blindaje en lugar de acoplar en la pista protegida:
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\draw[pattern=north east lines] (0,0) rectangle (0.3,2);
+\draw[pattern=north east lines] (2.1,0) rectangle (2.4,2);
+\draw (0.3,0) rectangle (2.1,2);
+\node at (1.2,1) {GND};
+\node[below] at (1.2,-0.15) {cable/pista con malla de blindaje};
+\end{tikzpicture}
+\end{center}
+
+El blindaje se conecta a masa en uno o en dos puntos según el tipo de campo que se quiera
+atenuar (predominantemente campo eléctrico, o campo eléctrico y magnético a la vez): si se
+permite que la corriente de blindaje fluya, no hay acoplamiento magnético neto hacia el
+interior.
+
+\paragraph{C) Reglas de rutado.} Además de la separación física y el blindaje, ayudan:
+
+\begin{itemize}[nosep]
+  \item alternar la dirección de rutado en capas adyacentes (por ejemplo, una capa horizontal
+  y la siguiente vertical), para reducir el área de solape entre pistas de distinta capa;
+  \item interponer un \textbf{plano de masa} cercano a las señales críticas (véase la sección
+  de planos de masa, más adelante);
+  \item alejar las trazas críticas de las fuentes de ruido conocidas;
+  \item usar \textbf{pistas de protección} (\emph{guard traces}), conectadas a masa a ambos
+  lados de una señal especialmente sensible;
+  \item mantener las pistas lo más cortas posibles y evitar tramos paralelos extensos.
+\end{itemize}
+
+\section{Desacoplo (\emph{decoupling})}
+
+Una técnica que se emplea \textbf{casi siempre} es el desacoplo: un condensador de desacoplo se
+coloca lo más cerca posible del consumo ruidoso (por ejemplo, la alimentación de un integrado
+digital que conmuta), de forma que la corriente de alta frecuencia se cierra localmente a
+través del condensador en lugar de recorrer toda la pista de alimentación.
+
+\begin{center}
+\begin{circuitikz}[scale=0.95, european]
+\draw (0,2) to[L] (2,2) to[L] (4,2);
+\draw (0,0) to[L] (2,0) to[L] (4,0);
+\draw (2,2) to[C, l=$C_{\text{desacoplo}}$] (2,0);
+\node[draw,minimum width=0.3cm,minimum height=0.6cm] at (0.7,1) {$I_1$};
+\node[draw,minimum width=0.3cm,minimum height=0.6cm] at (3.3,1) {$I_2$};
+\end{circuitikz}
+\end{center}
+
+En alterna, la corriente de alta frecuencia sigue el camino de menor impedancia; como la
+impedancia de un condensador ($1/C\omega$) decrece con $\omega$ mientras que la de una pista
+inductiva ($L\omega$) crece, a frecuencias altas la corriente ``prefiere'' pasar por el
+condensador de desacoplo en lugar de circular por toda la pista de alimentación.
+
+\section{Planos de masa}
+
+Un \textbf{plano de masa} es una zona extensa de cobre de la placa conectada a tierra ---en
+placas multicapa, típicamente una capa dedicada por completo a ello. Aporta varias ventajas a
+la vez:
+
+\begin{itemize}[nosep]
+  \item crea un camino de \textbf{retorno de baja impedancia} para cualquier señal cercana;
+  \item reduce el ruido y mejora el apantallamiento frente a interferencias electromagnéticas;
+  \item facilita el diseño térmico (el cobre conduce el calor) y eléctrico del resto del
+  circuito.
+\end{itemize}
+
+\begin{notabox}[title={Principios de diseño de un plano de masa}]
+\begin{itemize}[nosep]
+  \item dedicar, si es posible, una \textbf{capa completa} a masa en placas multicapa;
+  \item \textbf{minimizar las islas de masa}: una zona de cobre a masa que queda aislada del
+  resto del plano puede comportarse como una antena;
+  \item mantener el criterio de \textbf{single point} ya visto para la impedancia común: los
+  distintos retornos deben confluir en un único punto del plano;
+  \item evitar rutas que \textbf{interrumpan} el plano de masa de forma innecesaria (por
+  ejemplo, una fila de vías o una pista larga que lo atraviese).
+\end{itemize}
+\end{notabox}
+
+\section{Trazado de pistas: dimensionado y reglas geométricas}
+
+El \textbf{ancho} de una pista debe dimensionarse a partir de la corriente máxima que va a
+transportar y del incremento de temperatura que se admite, no solo por criterio estético.
+Existen reglas empíricas (basadas en el estándar IPC-2221) del tipo
+
+\begin{equation}
+w = \frac{A}{L\cdot 1{,}378}\ [\text{mils}^2],
+\end{equation}
+
+donde $A$ es el área de sección de cobre necesaria para la corriente y el incremento de
+temperatura admitidos, y $L$ es el espesor del cobre expresado en onzas (véase la sección
+\emph{La placa de circuito impreso}). En la práctica se recurre a calculadoras basadas en esta
+norma, en lugar de aplicar la fórmula a mano.
+
+Además del dimensionado por corriente, conviene respetar unas reglas geométricas mínimas:
+
+\begin{center}
+\begin{tikzpicture}[thick, font=\scriptsize]
+\draw (0,0) -- (0,0.6) -- (0.7,0.6);
+\node[below] at (0.35,-0.05) {esquina a $90^\circ$ (evitar)};
+\draw (3.4,0) -- (3.4,0.35) -- (3.75,0.7) -- (4.45,0.7);
+\node[below] at (3.9,-0.05) {esquina a $45^\circ$ (preferible)};
+\end{tikzpicture}
+\end{center}
+
+\begin{notabox}[title={Órdenes de magnitud orientativos (dependen de la tecnología de
+fabricación)}]
+\begin{itemize}[nosep]
+  \item anchura mínima de pista: $w>0{,}5\,\mathrm{mm}$;
+  \item distancia mínima entre pistas, entre pista y pad, o entre pads: $d>0{,}3\,\mathrm{mm}$;
+  \item corona mínima de cobre alrededor de un pad (entre el borde del taladro y el borde del
+  pad): $c>0{,}25\,\mathrm{mm}$;
+  \item aislamiento mínimo respecto a un plano de masa: $d>0{,}3\,\mathrm{mm}$;
+  \item evitar hacer pasar varias pistas entre dos pads muy próximos.
+\end{itemize}
+Estos valores son orientativos: cada fabricante de PCBs (o cada tecnología interna) publica sus
+propias reglas de diseño (\emph{design rules}), que deben respetarse estrictamente.
+\end{notabox}
+
+\section{Reglas de prioridad para el diseño físico (\emph{priority rules})}
+
+A modo de resumen práctico de todo lo anterior:
+
+\begin{resultbox}[Procedimiento práctico]
+\textbf{Placement}
+\begin{itemize}[nosep]
+  \item separar funciones (analógica, digital, potencia);
+  \item fijar los centroides de cada bloque funcional;
+  \item placement relativo dentro de cada bloque (esquema de ``satélites y soles'',
+  \emph{suns}): los componentes secundarios se colocan en torno a un componente principal.
+\end{itemize}
+\textbf{Routing} (en este orden de prioridad)
+\begin{enumerate}[nosep]
+  \item masas (planos/pistas de retorno, tratadas como sumideros de corriente): anchas y
+  cortas;
+  \item alimentación (\emph{power}) --- salvo que se vaya a usar un plano de masa dedicado, en
+  cuyo caso este pasa a rutarse antes;
+  \item pistas de potencia;
+  \item pistas de señal ``víctima'' (entradas de sensores, señales sensibles);
+  \item el resto de señales (test points, conectores, otras).
+\end{enumerate}
+\end{resultbox}
+
+Como método práctico para identificar visualmente los caminos críticos de corriente, resulta
+útil imprimir el esquemático y marcar en rojo, a mano, los caminos de corriente crítica
+(analógica, digital, potencia) antes de empezar el placement.
+
+\section*{Referencias}
+
+Las secciones \emph{La placa de circuito impreso} y \emph{Encapsulados} se han complementado a
+partir de las siguientes fuentes:
+
+\begin{itemize}[nosep]
+  \item Aivon, \emph{What are PCB Traces?}
+  \href{https://www.aivon.com/blog/pcb-design/what-are-pcb-traces/}{aivon.com/blog/pcb-design/what-are-pcb-traces}
+  \item Viasion, \emph{Single-Sided, Double-Sided, and Multi-Layer Boards.}
+  \href{https://www.viasion.com/blog/types-of-printed-circuit-board/}{viasion.com/blog/types-of-printed-circuit-board}
+  \item JLCPCB, \emph{Through-Hole \& Surface Mount Technology.}
+  \href{https://jlcpcb.com/blog/through-hole-surface-mount-technology}{jlcpcb.com/blog/through-hole-surface-mount-technology}
+  \item Wikipedia, \emph{Through-hole technology.}
+  \href{https://en.wikipedia.org/wiki/Through-hole_technology}{en.wikipedia.org/wiki/Through-hole\_technology}
+  \item PCBWay, \emph{Jumper Wires in PCB Design: Functions, Applications, and Best Practices.}
+  \href{https://www.pcbway.com/blog/PCB_Design_Layout/Jumper_Wires_in_PCB_Design_Functions_Applications_and_Best_Practices_72e4fdff.html}{pcbway.com/blog/PCB\_Design\_Layout}
+\end{itemize}

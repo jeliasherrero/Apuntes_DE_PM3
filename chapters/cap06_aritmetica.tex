@@ -1,0 +1,571 @@
+\chapter{Aritmética del computador y cuantificación}
+\label{cap:aritmetica}
+
+\section{Códigos numéricos}
+
+\begin{defbox}[title={Numeral vs. número}]
+Lo que se escribe en un papel o se almacena en memoria es un \textbf{numeral}: una
+representación simbólica. El \textbf{número} en sí es una abstracción; la correspondencia entre
+ambos es una \textbf{codificación}, sujeta a reglas de interpretación.
+\end{defbox}
+
+Los códigos numéricos se clasifican en:
+
+\begin{itemize}[nosep]
+  \item \textbf{Posicionales}: el valor de cada dígito depende de su posición dentro de la
+  palabra (además de su símbolo).
+  \item \textbf{No posicionales}: el valor no depende de la posición (por ejemplo, un código de
+  barras arbitrario).
+\end{itemize}
+
+En un \textbf{código posicional} de base (raíz) $r$,
+
+\begin{equation}
+y = \sum_{i} x_i\, r^{i},
+\end{equation}
+
+lo que en base 10 (código humano) se escribe, por ejemplo, como
+
+\begin{equation}
+(1235)_{10} = 1\cdot 10^3 + 2\cdot 10^2 + 3\cdot 10^1 + 5\cdot 10^0,
+\end{equation}
+
+y en base 2 (código máquina), por ejemplo,
+
+\begin{equation}
+(1011)_2 = 1\cdot 2^3 + 0\cdot 2^2 + 1\cdot 2^1 + 1\cdot 2^0 = (11)_{10}.
+\end{equation}
+
+Con $k$ dígitos en base $r$ hay $r^k$ combinaciones representables: esta cuenta limita, como se
+verá, el número de niveles distintos que puede tomar una señal digitalizada.
+
+\subsection{Cuantificación en la cadena de control}
+
+Toda variable analógica que entra o sale de un microcontrolador se \textbf{cuantifica}: el ADC
+solo puede representar un número finito de niveles de tensión (por ejemplo, $2^{10}=1024$
+niveles con un ADC de 10 bits), y lo mismo ocurre con la salida generada por PWM. La resolución
+se puede expresar como
+
+\begin{equation}
+\frac{m}{p} = \frac{1}{K_R},
+\end{equation}
+
+siendo $m$ el número de niveles y $p$ el rango de la magnitud representada. Tanto el ADC como
+el PWM cuantifican, cada uno con su propia resolución, la misma variable de control $u_k$.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[scale=0.95]
+\draw[->] (0,-1.7) -- (0,1.9) node[above,font=\small]{amplitud};
+\draw[->] (0,0) -- (8.6,0) node[right,font=\small]{$t$};
+\draw[thick,blue,domain=0:8,samples=100,smooth,variable=\x]
+  plot ({\x},{1.3*sin(45*\x)});
+\draw[thick]
+  (0,0.4)--(0.5,0.4)--(0.5,0.9)--(1,0.9)--(1,1.3)--(2,1.3)--(2,0.9)--(2.5,0.9)
+  --(2.5,0.4)--(3,0.4)--(3,-0.4)--(3.5,-0.4)--(3.5,-0.9)--(4,-0.9)--(4,-1.3)
+  --(5,-1.3)--(5,-0.9)--(5.5,-0.9)--(5.5,-0.4)--(6,-0.4)--(6,0.4)--(6.5,0.4)
+  --(6.5,0.9)--(7,0.9)--(7,1.3)--(8,1.3)--(8,0.9)--(8.6,0.9);
+\end{tikzpicture}
+\caption{Cuantificación de una señal continua por el ADC: la salida (negro, escalonada) solo
+puede tomar un número finito de niveles, aproximando la entrada real (azul).}
+\label{fig:cuantificacion-adc}
+\end{figure}
+
+\begin{notabox}[title={Ciclo límite por cuantificación desacoplada}]
+Si la resolución del ADC es más fina que la del PWM que gobierna la salida, en régimen
+permanente $u_k$ puede no llegar a asentarse nunca en un único valor: el regulador, al no poder
+distinguir el punto exacto de equilibrio, hace que la salida quede oscilando indefinidamente
+entre dos niveles consecutivos del PWM. Este fenómeno se conoce como \textbf{ciclo límite}
+(\emph{limit cycle}), y la forma habitual de evitarlo es asegurar que la resolución de entrada
+(ADC) y de salida (PWM) sean, como mínimo, del mismo orden.
+\end{notabox}
+
+\section{Conjuntos numéricos y aritmética exacta}
+\label{sec:aritmetica-exacta}
+
+\begin{equation}
+\mathbb{N} \subset \mathbb{Z} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C}.
+\end{equation}
+
+$\mathbb{Q}$ incluye números racionales de expansión decimal exacta o periódica (por ejemplo,
+$2/3 = 0\text{,}666\ldots$); $\mathbb{R}$ incluye además los irracionales.
+
+Para que una operación aritmética sea \textbf{exacta}, el resultado debe poder representarse,
+en general, con \textbf{más dígitos} que los operandos de entrada. Denotando $\operatorname{dig}(x)$
+el número de dígitos necesarios para representar $x$ de forma exacta:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operación & Resultado & Dígitos necesarios \\
+\midrule
+Suma/resta & $c=a+b$ & $\operatorname{dig}(c) = \max(m,n)+1$ \\
+Multiplicación & $c=a\cdot b$ & $\operatorname{dig}(c) = m+n$ \\
+División & $c=a/b$ & \emph{no está acotado} (p.ej.\ $1/3$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+siendo $m=\operatorname{dig}(a)$, $n=\operatorname{dig}(b)$. La consecuencia práctica es
+inmediata: \textbf{es imposible implementar una aritmética exacta} en un computador con memoria
+y tiempo finitos, ya que el número de dígitos necesario puede crecer sin límite (o, en el caso
+de la división, ser directamente infinito).
+
+\begin{ejbox}[title={Crecimiento de dígitos en una ley de control recursiva}]
+Considérese la ley de control digital
+
+\begin{equation}
+u_k = a_1 e_k + b_1 u_{k-1}.
+\end{equation}
+
+Si se exigiera aritmética exacta, el número de dígitos de $u_k$ crecería en cada iteración
+--- puesto que $u_{k-1}$ ya incorpora los dígitos acumulados de todas las iteraciones
+anteriores --- de forma no acotada. En la práctica esto es inviable: hay que fijar de antemano
+cuántos dígitos (bits) se reservan para representar $u_k$, y aceptar el error de cuantificación
+correspondiente.
+
+Aplicando la tabla anterior a esta misma ecuación, partiendo de $a_1$, $e_k$ y $b_1$ con 2
+dígitos cada uno: el producto $b_1 u_{k-1}$ necesita $2+2=4$ dígitos, y la suma con $a_1 e_k$
+(también de 4) sube a $\max(4,4)+1=5$. En la iteración siguiente $u_{k-1}$ ya tiene 5 dígitos, así
+que el producto $b_1 u_{k-1}$ pasa a necesitar $2+5=7$ y la suma a $8$; una iteración más y son
+$11$, luego $14\ldots$: el número de dígitos necesario \textbf{no converge}, crece sin límite
+mientras el algoritmo siga ejecutándose.
+\end{ejbox}
+
+\section{Sistemas de numeración en el computador}
+\label{sec:sistemas-numeracion}
+
+Frente a la aritmética exacta --- inviable, como se acaba de ver --- un computador necesita
+convenios concretos para codificar cualquier número con un número \textbf{fijo} de bits. Dos
+grandes familias:
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=2.6cm, minimum height=0.8cm, align=center, font=\small},
+  >=Triangle]
+\node[block] (raiz) {Sistemas de\\numeración};
+\node[block, below left=1.1cm and -0.2cm of raiz] (fija) {Coma fija};
+\node[block, below right=1.1cm and -0.2cm of raiz] (flot) {Coma flotante};
+\node[block, below left=1.1cm and -0.6cm of fija] (conv) {Convencional\\(enteros)};
+\node[block, below right=1.1cm and -0.6cm of fija] (esp) {Especiales\\(exceso/sesgo)};
+\node[block, below=1.1cm of flot] (ieee) {Estándar\\(IEEE 754)};
+\draw[->] (raiz) -- (fija);
+\draw[->] (raiz) -- (flot);
+\draw[->] (fija) -- (conv);
+\draw[->] (fija) -- (esp);
+\draw[->] (flot) -- (ieee);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Números enteros}
+
+El bit $b_j$ en la posición $j$ (relativa al bit menos significativo, LSB) tiene un peso
+$2^j$:
+
+\begin{itemize}[nosep]
+  \item \textbf{sin signo}: $v=\sum_j b_j\,2^j$. Ejemplo (4 bits): $1110_2 = 1{\cdot}2^3 +
+  1{\cdot}2^2 + 1{\cdot}2^1 + 0{\cdot}2^0 = 14$.
+  \item \textbf{complemento a dos} (Ca2): el bit más significativo (MSB) indica el signo y pesa
+  $-2^j$ en lugar de $+2^j$. Mismo patrón de bits, otro convenio: $1110_2 = -1{\cdot}2^3 +
+  1{\cdot}2^2 + 1{\cdot}2^1 + 0{\cdot}2^0 = -2$.
+\end{itemize}
+
+Negar un número en Ca2 equivale a invertir todos sus bits y sumar 1:
+
+\begin{equation}
+-A = 2^n - A = \overline{A} + 1.
+\end{equation}
+
+Con $k$ bits, el rango representable en Ca2 es
+
+\begin{equation}
+\left[-2^{k-1},\ 2^{k-1}-1\right],
+\end{equation}
+
+asimétrico (un negativo más que positivos): con 16 bits, por ejemplo, $[-32768,\,32767]$.
+
+\subsection{Coma fija}
+
+El peso de cada bit depende de su posición respecto a una \textbf{coma binaria fija de
+antemano}, no necesariamente a la derecha del LSB: formato $\langle w,q\rangle$, con $w$ el
+número total de bits y $q$ los bits reservados a la parte fraccionaria. Ejemplo (Ca2, formato
+$\langle4,2\rangle$): $01{.}10_2 = 0{\cdot}2^1 + 1{\cdot}2^0 + 1{\cdot}2^{-1} + 0{\cdot}2^{-2} =
+1{,}5$. El entero es el caso particular $\langle w,0\rangle$, con la coma justo a la derecha del
+LSB --- exactamente el formato que se ha usado hasta ahora en este capítulo.
+
+\subsection{Coma flotante: IEEE 754}
+
+El punto flotante amplía el rango dinámico representando el número como
+
+\begin{equation}
+y = f\cdot r^{e}, \qquad r=2,
+\end{equation}
+
+con tres campos: signo (1 bit), exponente ($n_e$ bits) y mantisa o fracción $f$ ($n_f$ bits). El
+estándar IEEE~754 define dos precisiones:
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Precisión & Total & $n_e$ & $n_f$ \\
+\midrule
+Simple & 32 bits & 8 & 23 \\
+Doble & 64 bits & 11 & 52 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{notabox}[title={Antes de sumar, hay que alinear}]
+A diferencia de la coma fija, en coma flotante \textbf{no se puede operar directamente}: hay que
+igualar primero el exponente de ambos operandos, desplazando la mantisa del que tenga el
+exponente menor (con la consiguiente pérdida de dígitos por la derecha), y solo entonces sumar
+las mantisas ya alineadas. Si el resultado no cabe en la mantisa disponible, se redondea; si se
+desborda el rango del exponente, se satura.
+\end{notabox}
+
+\begin{ejbox}[title={Suma en coma flotante decimal $\langle M4E{+}1\rangle$}]
+Codificación de ejemplo: base decimal, 4 dígitos de mantisa y 1 dígito con signo de exponente.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llllp{2.8cm}@{}}
+\toprule
+Caso (decimal) & $A$ & $B$ & $C=A+B$ & Comentario \\
+\midrule
+$42{,}34+0{,}0033$ & $4234{\cdot}10^{-2}$ & $0003{\cdot}10^{-3}$ & $4234{\cdot}10^{-2}$ &
+distinta escala: $B$ desaparece \\
+$4234{\cdot}10^9+6038{\cdot}10^9$ & $4234{\cdot}10^{9}$ & $6038{\cdot}10^{9}$ &
+$9999{\cdot}10^{9}$ & satura (exacto: $10272{\cdot}10^9$) \\
+$944{,}9+67{,}36$ & $9449{\cdot}10^{-1}$ & $6736{\cdot}10^{-2}$ & $1012{\cdot}10^{0}$ &
+redondeo + truncamiento \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+En el primer caso, $B$ es tan pequeño frente a $A$ que, al alinear exponentes, sus dígitos caen
+fuera de la mantisa disponible: \textbf{desaparece por completo} de la suma, sin que se
+produzca ningún aviso de error.
+\end{ejbox}
+
+\section{Soluciones prácticas: escalado y tipos de datos}
+\label{sec:escalado-tipos}
+
+Frente al problema de la aritmética exacta, un sistema embebido dispone de dos estrategias:
+
+\begin{itemize}
+  \item \textbf{Punto flotante}: como se acaba de ver (\cref{sec:sistemas-numeracion}), permite
+  un rango dinámico muy amplio, a costa de requerir hardware específico (unidad de coma
+  flotante) o, si no existe, de una emulación por software mucho más lenta.
+  \item \textbf{Escalado} (\emph{scaling}): se trabaja en aritmética de punto fijo (enteros),
+  pero reescalando previamente las variables por un factor conocido. Por ejemplo, si la ley de
+  control es
+  \begin{equation}
+  u_k = \alpha\, e_k + \beta\, u_{k-1}, \qquad \alpha = 1{,}035,\ \beta = 0{,}640,
+  \end{equation}
+  y solo se dispone de aritmética entera, se elige un factor de escala (por ejemplo
+  $f=1000$) y se trabaja con los coeficientes escalados $\alpha' = 1035$, $\beta'=640$,
+  deshaciendo el escalado al final. El escalado es mucho más rápido en tiempo de ejecución que
+  la coma flotante, pero exige un análisis cuidadoso del rango de cada variable para evitar
+  desbordamiento.
+\end{itemize}
+
+\begin{notabox}[title={Error constante frente a error relativo}]
+La forma en que crece el error de cuantificación depende del sistema de numeración empleado:
+\begin{itemize}[nosep]
+  \item en \textbf{coma fija} (y, por tanto, en el escalado), el paso de cuantificación es
+  \textbf{constante} en toda la escala: el error absoluto no depende de la magnitud
+  representada, pero el error \emph{relativo} es mucho mayor para los valores pequeños que para
+  los grandes;
+  \item en \textbf{coma flotante} ocurre justo lo contrario: la mantisa mantiene siempre el mismo
+  número de dígitos significativos, así que el error \emph{relativo} es aproximadamente
+  constante, pero el error \textbf{absoluto} crece con la magnitud del número (con $r=10$ y
+  $\operatorname{dig}(m)=2$: el error absoluto pasa de $1$ cerca de $00\cdot10^{00}$ a
+  $1\cdot10^{99}$ cerca de $99\cdot10^{99}$).
+\end{itemize}
+Conviene tenerlo en cuenta tanto al elegir el factor de escala como, en su caso, la precisión de
+la coma flotante.
+\end{notabox}
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Tipo (Arduino Due) & $r$ & $k$ (bits) & Rango \\
+\midrule
+\texttt{byte} & 2 & 8 & $[0,\ 255]$ \\
+\texttt{short} & 2 & 16 & $[-32\,768,\ 32\,767]$ \\
+\texttt{int} / \texttt{long} & 2 & 32 & $[-2\,147\,483\,648,\ 2\,147\,483\,647]$ \\
+\texttt{float} & 2 & 32 & $\pm3{,}4028235\cdot10^{38}$ ($n_f{=}23$, $n_e{=}8$) \\
+\texttt{double} & 2 & 64 & $\pm1{,}7976931\ldots\cdot10^{308}$
+($n_f{=}52$, $n_e{=}11$) \\
+\bottomrule
+\end{tabular}
+\caption{Tipos de datos disponibles en el Arduino Due (SAM3X8E) y su rango.}
+\label{tab:tipos-arduino}
+\end{table}
+
+\begin{notabox}[title={\texttt{float} en el Arduino Due: 32 veces más lento}]
+El SAM3X8E \textbf{no} tiene unidad de coma flotante (FPU) de hardware: cada operación con
+\texttt{float} se emula por software, con un coste de tiempo de ejecución del orden de
+\textbf{32 veces mayor} que la misma operación con \texttt{int}. En un lazo de control con un
+periodo de muestreo ajustado (\cref{cap:tiemporeal}), esta diferencia puede ser determinante a
+la hora de elegir entre punto flotante y escalado.
+\end{notabox}
+
+\section{Truncamiento y redondeo}
+
+Al reducir el número de dígitos de un resultado hay que decidir cómo descartar la información
+sobrante:
+
+\begin{itemize}[nosep]
+  \item \textbf{Truncamiento}: se descartan sin más los dígitos menos significativos. Ejemplo:
+  $2/3 = 0\text{,}666\overline{6}\ldots \to 0\text{,}66$ (a dos decimales).
+  \item \textbf{Redondeo}: se aproxima al valor representable más cercano. Mismo ejemplo:
+  $2/3 \to 0\text{,}67$.
+\end{itemize}
+
+En el caso de empate exacto (por ejemplo, redondear $0\text{,}65$ o $0\text{,}75$ a un
+decimal), una convención muy usada en los sistemas digitales es el \textbf{redondeo al par más
+cercano} (\emph{round half to even}): se elige el dígito representable par, para evitar un
+sesgo sistemático hacia arriba (o hacia abajo) al redondear repetidamente.
+
+\section{Saturación y desbordamiento (\emph{wrapping})}
+\label{sec:sat-desbordamiento}
+
+Cuando el resultado de una operación no cabe en el número de dígitos disponible, caben dos
+comportamientos:
+
+\begin{ejbox}[title={Saturación vs. \emph{wrapping}}]
+Con $m=n=2$ dígitos decimales por operando y $r=10$:
+\begin{equation}
+60 + 55 = 115.
+\end{equation}
+\begin{itemize}[nosep]
+  \item \textbf{Saturación}: el resultado se recorta al máximo representable,
+  $115 \to 99$.
+  \item \textbf{\emph{Wrapping}}: se descarta el dígito de acarreo sin más,
+  $115 \to 15$.
+\end{itemize}
+\end{ejbox}
+
+La saturación es, casi siempre, preferible en un lazo de control: un \emph{wrapping} no
+detectado puede hacer que la acción de control cambie de signo de forma abrupta e
+incontrolada (de un valor muy positivo a uno muy negativo), lo que es mucho más peligroso para
+la estabilidad del sistema que quedarse saturado en el límite.
+
+\begin{ejbox}[title={Un caso completo: cuatro codificaciones, cuatro comportamientos}]
+Se implementa, en coma fija decimal con formato $\langle3,0\rangle$ (rango $[0,999]$), la ley
+recursiva
+
+\begin{equation}
+u_k = a_1\,u_{k-1} + b_1\,e_k + b_2\,e_{k-1}, \qquad b_1=b_2=5,
+\end{equation}
+
+partiendo de $u_{-1}=e_{-1}=0$ y con la entrada $\{e_k\}_0^8=\{10,10,10,10,10,10,-10,-10,-10\}$.
+Como $\langle3,0\rangle$ solo admite enteros, $a_1=1{,}035$ se aproxima a $a_1=2$ en las tres
+versiones codificadas (no así en la aritmética exacta, donde se usa el valor real,
+$a_1=2{,}5$, para que el ejemplo sea más vistoso):
+
+\begin{center}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$k$ & Exacta ($a_1{=}2{,}5$) & Ca2 + redondeo + saturación & + \emph{wrapping} &
+sin saturar ni \emph{wrapping} \\
+\midrule
+0 & 50           & 50  & 50  & 50 \\
+1 & 225          & 200 & 200 & 200 \\
+2 & 662,5        & 500 & 500 & 500 \\
+3 & 1\,756,25    & 999 & 101 & 1\,100 \\
+4 & 4\,490,625   & 999 & 302 & 2\,300 \\
+5 & 11\,326,5625 & 999 & 704 & 4\,700 \\
+6 & 28\,316,4063 & 999 & 409 & 9\,400 \\
+7 & 70\,691,0156 & 999 & 718 & 18\,700 \\
+8 & 176\,627,539 & 999 & 337 & 37\,300 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Las cuatro columnas parten exactamente de los mismos datos y muestran cuatro comportamientos
+completamente distintos:
+
+\begin{itemize}[nosep]
+  \item \textbf{aritmética exacta}: crece sin límite, tal como se anticipaba al principio del
+  capítulo: es la confirmación numérica de que la aritmética exacta es inviable en la práctica;
+  \item \textbf{con saturación}: se estabiliza en el límite superior ($999$) y se queda ahí
+  --- previsible, acotado, seguro;
+  \item \textbf{con \emph{wrapping}}: da saltos erráticos ($101\to302\to704\to409\to718\to337$)
+  sin ninguna relación aparente con la entrada real: exactamente el comportamiento peligroso
+  descrito más arriba;
+  \item \textbf{sin saturar ni \emph{wrapping}} (dígitos ilimitados): crece igual que la
+  aritmética exacta, confirmando que el problema de fondo no es el redondeo, sino la falta de
+  algún mecanismo de contención del rango.
+\end{itemize}
+\end{ejbox}
+
+\section{Ejemplo práctico: el regulador de temperatura de Proyecto de Módulo 3}
+
+Cierra el capítulo un caso real que reúne todo lo anterior: el regulador PI que gobierna la
+temperatura del cilindro de inyección en \emph{Proyecto de Módulo~3} (\cref{cap:modelado},
+\cref{cap:tiemporeal}). Discretizado con el método de Tustin (periodo de muestreo
+$T=60\,\mathrm{s}$, constante integral $T_i=840\,\mathrm{s}$, ganancia $K_c=2{,}73$), su ley de
+control es
+
+\begin{equation}
+u_k = u_{k-1} + 2{,}8275\,e_k - 2{,}6325\,e_{k-1},
+\label{eq:pi-pm3}
+\end{equation}
+
+con $e_k=\mathrm{ref}-T_k$ (referencia menos temperatura medida, en $^\circ$C) y $u_k$ la
+potencia a aplicar (en W, saturada entre $0$ y $850\,\mathrm{W}$). Diseñado y simulado en
+Simulink con variables en coma flotante de doble precisión, es exactamente el tipo de algoritmo
+que hay que \textbf{traducir} a un microcontrolador real.
+
+\begin{notabox}[title={Un \emph{windup} ya incorporado}]
+Fíjese en que \cref{eq:pi-pm3} actualiza $u_{k-1}$ con el valor \textbf{sin saturar}: si el
+error se mantiene grande varias iteraciones seguidas (por ejemplo, al arrancar desde frío), $u_k$
+puede crecer muy por encima de $850\,\mathrm{W}$ antes de que el bloque de saturación lo recorte
+a la salida. Esto es el fenómeno de \textbf{\emph{windup}} del integrador, y tiene consecuencias
+directas sobre cuántos bits hacen falta para representar $u_k$ sin que desborde.
+\end{notabox}
+
+\subsection{Dos traducciones: coma flotante y coma fija}
+
+La \cref{eq:pi-pm3} es, literalmente, la misma ley de control recursiva del ejemplo de
+crecimiento de dígitos del \cref{sec:aritmetica-exacta}: para llevarla a un microcontrolador sin
+usar \texttt{float} hay que escalar tanto las señales como los propios coeficientes del
+regulador.
+
+\begin{lstlisting}[style=cppstyle, caption={Versión en coma flotante (traducción directa de
+Simulink).}]
+float e_k1 = 0, u_k1 = 0;
+
+float controlPI(float referencia, int medida, bool habilitacion) {
+  float u_k;
+  if (habilitacion) {
+    float medidaT = medida * (440.0f / 1023.0f);   // pasos -> grados C
+    float e_k = referencia - medidaT;
+    u_k = u_k1 + 2.8275f * e_k - 2.6325f * e_k1;
+
+    e_k1 = e_k;     // el estado se guarda SIN saturar (windup)
+    u_k1 = u_k;
+
+    if (u_k > 850.0f) u_k = 850.0f;
+    if (u_k < 0.0f)   u_k = 0.0f;
+  } else {
+    u_k = 0.0f;
+    u_k1 = u_k;
+  }
+  return u_k / 850.0f;   // normalizado a [0,1]
+}
+\end{lstlisting}
+
+Para la versión en coma fija conviene elegir factores de escala que sean \textbf{potencias de
+dos}: así, la operación que en general exige una división (\cref{sec:sistemas-numeracion}) se
+reduce a un simple desplazamiento de bits, mucho más barato en cualquier microcontrolador ---
+también en los que, a diferencia del Arduino Due, no tienen divisor por hardware. Escalando el
+error en octavos de grado ($f_e=8$, más fino que el propio paso del ADC,
+$440/1023\approx0{,}43\,^\circ$C) y los coeficientes por $f_q=8192=2^{13}$, la escala combinada
+es $S=f_e f_q=2^{16}$, y los coeficientes escalados son $Q_0=28275\cdot8192/10000\approx23163$,
+$Q_1\approx-21565$:
+
+\begin{lstlisting}[style=cppstyle, caption={Versión en coma fija con escalado en potencias de
+dos: la división se convierte en un desplazamiento de bits.}, label={lst:escalado-v2}]
+int32_t e_k1_i = 0;          // octavos de grado (x8)
+int32_t u_k1_i = 0;          // vatios (x1)
+const int32_t Q0 =  23163;   // round(2.8275 * 8192)
+const int32_t Q1 = -21565;   // round(-2.6325 * 8192)
+const int SHIFT  = 16;       // f_e * f_q = 8 * 8192 = 2^16
+
+int32_t controlPI_escalado_v2(int32_t referencia_e, int medida, bool habilitacion) {
+  int32_t u_k;
+  if (habilitacion) {
+    int32_t medidaT_e = (medida * 3520) / 1023;   // pasos -> octavos de grado
+    int32_t e_k = referencia_e - medidaT_e;
+
+    int32_t acc = (u_k1_i << SHIFT) + Q0 * e_k + Q1 * e_k1_i;
+    u_k = acc >> SHIFT;          // desplazamiento en vez de division
+
+    e_k1_i = e_k;
+    u_k1_i = u_k;         // tambien aqui, SIN saturar todavia (windup)
+
+    if (u_k > 850) u_k = 850;
+    if (u_k < 0)   u_k = 0;
+  } else {
+    u_k = 0;
+    u_k1_i = u_k;
+  }
+  return u_k;   // vatios; normalizar donde se use
+}
+\end{lstlisting}
+
+\begin{notabox}[title={Margen frente al \emph{windup}, y un aviso sobre el redondeo}]
+Con $S=2^{16}$, el término más exigente ($u_{k-1}\!\ll\!16$) cabe en un \texttt{int32\_t}
+mientras $|u_{k-1}|<2^{31}/2^{16}=32\,768\,\mathrm{W}$ --- casi $39$ veces el límite físico de
+$850\,\mathrm{W}$, margen más que suficiente frente al \emph{windup} sin necesitar un
+acumulador de 64 bits. Adviértase, eso sí, que \texttt{>>} sobre un número negativo redondea
+hacia $-\infty$, mientras que \texttt{/} trunca hacia cero (\cref{sec:sistemas-numeracion}): no
+son exactamente equivalentes, aunque para este regulador el sesgo introducido es irrelevante.
+\end{notabox}
+
+\subsection{Medida real en un microcontrolador más modesto}
+
+El Arduino Due, usado en el resto del libro, es un microcontrolador de 32 bits relativamente
+capaz. ¿Qué ocurre si el mismo regulador se ejecuta en un microcontrolador más pequeño, como el
+\textbf{Arduino Uno} (ATmega328P: 8 bits, $16\,\mathrm{MHz}$, sin FPU, sin multiplicador de más
+de $8\times8$ bits y \textbf{sin divisor hardware} de ningún tipo)? Midiendo con
+\texttt{micros()} el tiempo de una llamada a cada función (promediado sobre miles de
+iteraciones, y con cuidado de no medir dentro de una rutina de interrupción, que corrompería la
+propia medida de \texttt{micros()}), los resultados sobre una placa real son:
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Versión & Tiempo medido ($\mu$s/it.) & Razón vs. \texttt{float} \\
+\midrule
+\texttt{controlPI} & $74{,}85$ & $1\times$ \\
+\texttt{controlPI\_escalado\_v2} & $8{,}12$ & $\approx9{,}2\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{notabox}[title={El factor no es universal}]
+$9{,}2\times$ es una diferencia contundente, pero notablemente menor que las $32\times$ citadas
+en el \cref{sec:escalado-tipos} para el Arduino Due: la biblioteca de coma flotante de
+\texttt{avr-libc} (el compilador del Uno) está muy optimizada, y el escalado en potencias de dos
+del \cref{lst:escalado-v2} evita deliberadamente la operación más cara de esta arquitectura, la
+división. Una primera versión de esta misma idea, escalando por $10^6$ (no potencia de dos) y
+usando un acumulador de 64 bits sin más, \textbf{llegó a ser más lenta que la versión en
+\texttt{float}} en este mismo Arduino Uno: el ancho de palabra por sí solo no garantiza nada,
+importa qué operaciones concretas exige cada diseño y qué soporta bien --- o mal --- cada
+arquitectura.
+\end{notabox}
+
+Con el periodo real de \emph{Proyecto de Módulo~3} ($T=60\,\mathrm{s}$) ninguna de las dos
+versiones supone un problema: $CP_{\mathrm{float}}=74{,}85\,\mu\mathrm{s}/60\,000\,000\,\mu
+\mathrm{s}\approx1{,}2\times10^{-6}$, y menor aún para la versión escalada. Pero supóngase, como
+ejercicio deliberadamente forzado, que este mismo regulador tuviera que ejecutarse con un
+periodo de muestreo mucho más exigente, $T=100\,\mu\mathrm{s}$ --- del mismo orden que el PWM a
+$10\,\mathrm{kHz}$ del \cref{cap:tiemporeal}:
+
+\begin{equation}
+CP_{\mathrm{float}} = \frac{74{,}85\,\mu\mathrm{s}}{100\,\mu\mathrm{s}} = 0{,}7485,
+\qquad
+CP_{\mathrm{escalado}} = \frac{8{,}12\,\mu\mathrm{s}}{100\,\mu\mathrm{s}} = 0{,}0812.
+\end{equation}
+
+\begin{resultbox}[Lo que este experimento demuestra]
+Con $T=100\,\mu\mathrm{s}$, la versión en \texttt{float} consumiría, \textbf{ella sola}, el
+$74{,}85\,\%$ del periodo de muestreo: apenas un $5\,\%$ de margen respecto al límite práctico
+$CP<0{,}8$ del \cref{cap:tiemporeal} --- sin contar todavía el resto de tareas del sistema
+(muestreo del ADC, comunicaciones, otras interrupciones\ldots). La versión escalada, en cambio,
+deja libre más del $90\,\%$ del periodo. En un microcontrolador pequeño y con un periodo de
+muestreo ajustado, la elección de aritmética \textbf{no es un detalle de estilo: decide si el
+sistema es siquiera planificable}.
+
+Con el periodo real de Proyecto de Módulo~3 ($T=60\,\mathrm{s}$), en cambio, esta diferencia es
+--- como se predijo --- completamente irrelevante: ambas versiones dejan un $CP$ prácticamente
+nulo. La conclusión no es, por tanto, ``usa siempre enteros'': es que \textbf{el coste real de
+una decisión de aritmética solo se entiende comparándolo con el periodo de muestreo del sistema
+concreto}, no en abstracto.
+\end{resultbox}

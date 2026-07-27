@@ -1,0 +1,70 @@
+\chapter{Función de transferencia y linealización}
+\label{cap:fdt}
+
+\section{De las ecuaciones de estado a la función de transferencia}
+
+Como ya se introdujo en el \cref{cap:modelado}, un sistema dinámico puede describirse en el
+dominio del tiempo mediante ecuaciones de estado, o en el dominio de Laplace mediante su
+\FdT{}, que se escribe de forma factorizada como
+
+\begin{equation}
+F(s) = K\,\frac{(s-c_1)(s-c_2)\cdots(s-c_m)}{(s-p_1)(s-p_2)\cdots(s-p_n)},
+\end{equation}
+
+con $c_i$ los \textbf{ceros} y $p_i$ los \textbf{polos} del sistema. El \textbf{orden} del
+sistema es el número de polos, $n$. Los polos determinan la naturaleza de la respuesta libre
+(estabilidad, oscilaciones, velocidad de respuesta); los ceros modifican la forma de la
+respuesta sin alterar la estabilidad.
+
+\section{Linealización}
+
+Como se discutió al presentar el levitador magnético, la mayoría de los sistemas físicos son no
+lineales, y \textbf{solo se puede pasar al dominio de Laplace la parte lineal} (o linealizada)
+del modelo. La linealización consiste en tomar los dos primeros términos del desarrollo en
+serie de Taylor de la función en torno a un punto de trabajo $X_0$:
+
+\begin{equation}
+Y = f(X) = f(X_0) + \left.\frac{df}{dX}\right|_{X_0}(X-X_0) + \dots
+\;\equiv\; Y_0 + K(X-X_0),
+\end{equation}
+
+de donde, definiendo las variables incrementales $x = X-X_0$, $y=Y-Y_0$,
+
+\begin{equation}
+y \cong K x, \qquad K = \left.\frac{df}{dX}\right|_{X_0}.
+\end{equation}
+
+Para una función de varias variables $f(X_1,X_2,\dots,X_n)$, el mismo desarrollo se generaliza a
+
+\begin{equation}
+f(X_1,\dots,X_n) = f(X_0) + \left.\frac{\partial f}{\partial X_1}\right|_{X_0}\!(X_1-X_{1,0})
++ \left.\frac{\partial f}{\partial X_2}\right|_{X_0}\!(X_2-X_{2,0}) + \dots
+\end{equation}
+
+\begin{ejbox}[title={Linealización de un término no lineal $Z=3M/N$}]
+Sea $\dot{Y}(t) = 5X(t)+Z(t)$, con $Z(t) = 3\,M(t)/N(t)$. Linealizando $Z$ en torno al punto de
+trabajo $(M_0,N_0)$:
+
+\begin{equation}
+Z(t) \cong Z_0 + \underbrace{3\,\frac{1}{N_0}}_{K_m}\,\underbrace{(M-M_0)}_{m(t)}
+\;+\; \underbrace{\left(\frac{-3M_0}{N_0^2}\right)}_{K_n}\,\underbrace{(N-N_0)}_{n(t)}.
+\end{equation}
+
+Sustituyendo y restando la ecuación evaluada en el punto de trabajo
+($0 = 5X_0+Z_0$, ya que en el punto de equilibrio $\dot Y_0=0$), la ecuación linealizada en
+variables incrementales queda
+
+\begin{equation}
+\dot{y}(t) = 5\,x(t) + K_m\, m(t) + K_n\, n(t),
+\end{equation}
+
+lista ya para pasar al dominio de Laplace.
+\end{ejbox}
+
+\begin{notabox}
+El proceso de linealización es idéntico independientemente del sistema físico concreto: se
+identifica el punto de trabajo, se linealiza cada término no lineal por separado, se resta la
+ecuación de equilibrio y se opera siempre con \textbf{variables incrementales} (perturbaciones
+respecto al punto de trabajo). Este procedimiento se aplicará de nuevo, de forma completa, al
+estudiar el espacio de estados en el \cref{cap:espacioestados}.
+\end{notabox}

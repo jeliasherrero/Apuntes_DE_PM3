@@ -1,0 +1,140 @@
+\chapter{Observadores de estado}
+\label{cap:observadores}
+
+\section{Motivación}
+
+La realimentación de estado del \cref{cap:realimentacion} exige conocer \textbf{todo} el vector
+de estado, pero en la práctica solo se mide una parte de él (en el flotador, únicamente la
+posición $z$, a través del sensor Hall). Un \textbf{observador} es un algoritmo que, a partir de
+lo que se mide y de lo que se sabe del modelo, \textbf{estima} el resto de variables. Se
+distinguen dos tipos:
+
+\begin{itemize}[nosep]
+  \item observador \textbf{solo de estado}: estima únicamente las variables de estado no
+  medidas (por ejemplo, una corriente interna $I$);
+  \item observador \textbf{de estado y perturbación}: estima además una perturbación no medible
+  (por ejemplo, el rozamiento seco), lo que permite compensarla.
+\end{itemize}
+
+\section{El observador de Luenberger}
+
+La estructura estándar de un observador (\emph{predictor} de Luenberger) es
+
+\begin{equation}
+\hat{\mathbf{x}}(k+1) = F\,\hat{\mathbf{x}}(k) + G\,u(k) + L_0\,\big(y(k) - C\,\hat{\mathbf{x}}(k)\big),
+\qquad y(k) = C\,\mathbf{x}(k).
+\end{equation}
+
+La interpretación es directa: se simula el modelo del sistema ($F\hat{\mathbf x}+Gu$) y se
+corrige con un término proporcional a la \textbf{innovación} $y-C\hat{\mathbf x}$ --- la
+diferencia entre lo que realmente se ha medido y lo que el modelo esperaba medir. Al observador
+entran $u$ (en las mismas unidades que en la planta, p.\,ej. pasos de PWM) e $y$ (lo medido, en
+sus propias unidades); del observador salen $\hat{\mathbf x}$, todas las variables de estado en
+sus unidades naturales (y, en su caso, $\hat P$).
+
+\begin{notabox}[title={Diseño de $L_0$ por dualidad}]
+El cálculo de $L_0$ es formalmente \textbf{dual} al cálculo de la ganancia de realimentación de
+estado $L$: mientras que $L=\texttt{place}(F,G,\text{polos})$ sitúa los polos de $F-GL$, la
+ganancia del observador se calcula situando los polos de $F-L_0C$:
+
+\begin{equation}
+L_0 = \texttt{place}\big(F^\top,\,C^\top,\,\text{polos deseados del observador}\big)^\top.
+\end{equation}
+
+Un detalle práctico: muchas implementaciones (como \texttt{place} en MATLAB) no admiten polos
+exactamente repetidos, por lo que si se desean dos polos iguales conviene separarlos
+ligeramente (por ejemplo, $p$ y $p+0{,}001$).
+\end{notabox}
+
+\subsection{Velocidad del observador frente al controlador}
+
+La elección de los polos del observador implica un compromiso:
+
+\begin{itemize}[nosep]
+  \item si $L_0$ es \textbf{grande}, el observador reacciona muy rápido a la innovación, pero
+  \textbf{amplifica el ruido} de medida;
+  \item si $L_0$ es \textbf{pequeño}, la estimación queda muy filtrada (poco ruido) pero
+  \textbf{responde lentamente} ante cambios reales.
+\end{itemize}
+
+Como regla práctica, el observador debe ser claramente \textbf{más rápido} que el controlador
+($t_{r,\text{obs}} \ll t_{r,\text{ctrl}}$, habitualmente varias veces más rápido), para que la
+dinámica de estimación no limite el comportamiento del lazo cerrado completo.
+
+\section{Principio de separación}
+
+\begin{defbox}[title={Principio de separación}]
+El diseño de la ganancia de control $L$ y de la ganancia del observador $L_0$ pueden realizarse
+\textbf{de forma completamente independiente}. Además, la ley de control
+\begin{equation}
+u(k) = -L\,\hat{\mathbf{x}}(k) + L_c\, r(k)
+\end{equation}
+aplicada sobre el estado \textbf{estimado} $\hat{\mathbf x}$ produce, en lazo cerrado, los
+mismos polos que si se aplicara sobre el estado real $\mathbf x$ (los polos del controlador y
+los del observador no se acoplan entre sí).
+\end{defbox}
+
+Esto justifica el flujo de diseño habitual: primero se diseña $L$ suponiendo acceso a todo el
+estado (\cref{cap:realimentacion}), y después se diseña $L_0$ para que el observador siga fielmente
+ese estado, sabiendo que ambos diseños se combinan sin perder las propiedades de cada uno por
+separado.
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw,thick,minimum width=1.3cm,minimum height=0.8cm,font=\small},
+  sum/.style={draw,circle,minimum size=0.5cm,font=\small},>=Triangle]
+\node[block] (lc) {$L_c$};
+\node[sum, right=0.7cm of lc] (s1) {};
+\node[sum, right=0.7cm of s1] (s2) {};
+\node[block, right=0.9cm of s2, minimum width=1.6cm] (sist) {SISTEMA};
+\node[block, below=1cm of sist] (obs) {OBS};
+\node[block, left=0.9cm of obs] (l) {$L$};
+\node[block, below=0.9cm of l] (la) {$L_a$};
+\draw[->] ($(lc)+(-1.1,0)$) -- node[above,font=\small]{$r$} (lc);
+\draw[->] (lc) -- (s1);
+\draw[->] (s1) -- (s2);
+\draw[->] (s2) -- (sist);
+\draw[->] (sist) -- ++(1.3,0) node[right,font=\small]{$z$};
+\draw[->] (sist.south) -- ++(0,-0.3) -| (obs.north);
+\draw[->] (obs.west) -- node[above,font=\scriptsize]{$\hat{\mathbf x}$} (l.east);
+\draw[->] (l.north) |- (s2.south);
+\draw[->] (obs.south) -- (la.east);
+\draw[->] (la.north) |- (s1.south);
+\end{tikzpicture}
+\end{center}
+
+La ganancia adicional $L_a$ actúa como \textbf{compensación en prealimentación}: si el
+observador estima también la perturbación ($\hat P$), esa estimación puede inyectarse
+directamente en el lazo para cancelar, por anticipado, su efecto sobre el sistema.
+
+\section{Observador de estado y perturbación}
+
+Cuando además de las variables de estado interesa estimar una perturbación no medible, se
+amplía el modelo del observador con una dinámica supuesta para la perturbación (típicamente, la
+más simple posible: perturbación constante, $\dot P \approx 0$) y se diseña un único observador
+sobre el sistema \textbf{aumentado} $(F_{op}, C_{op})$, obteniendo una ganancia ampliada
+$L_{op}$ que produce tanto $\hat{\mathbf x}$ como $\hat P$.
+
+\begin{notabox}
+No se pueden estimar más variables de perturbación independientes que variables de estado
+efectivamente medidas: en el flotador, por ejemplo, toda perturbación no modelada (rozamiento
+seco, errores de modelo, etc.) se agrupa en una única variable $P$ agregada, ya que solo se
+dispone de una medida (la posición).
+\end{notabox}
+
+\subsection{Predictor frente a estimador}
+
+Existen dos variantes de implementación, según el instante en el que se aplica la corrección de
+innovación:
+
+\begin{itemize}[nosep]
+  \item \textbf{Predictor}: $\hat{\mathbf x}(k+1\mid k)$, la estimación se calcula \emph{antes}
+  de disponer de la medida del instante $k+1$ (es la forma escrita más arriba).
+  \item \textbf{Estimador}: $\hat{\mathbf x}(k\mid k)$, la corrección se aplica \emph{en el
+  mismo instante} en que se dispone de la medida, lo que en la práctica da una estimación
+  ligeramente más actualizada a costa de una implementación algo más compleja.
+\end{itemize}
+
+Ambas formas son variantes del mismo principio (el que da lugar, en su versión estocástica
+óptima, al \textbf{filtro de Kalman}) y, en la práctica, funcionan de forma muy similar para
+las aplicaciones de esta asignatura.

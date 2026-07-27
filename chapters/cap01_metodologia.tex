@@ -1,0 +1,152 @@
+\chapter{Metodología del diseño electrónico}
+
+\section{Planteamiento general de la asignatura}
+
+El hilo conductor de la asignatura es el diseño de un prototipo electrónico completo --- desde
+la especificación hasta la placa de circuito impreso (PCB) --- que además incorpora una técnica
+de control realimentado. Este planteamiento persigue dos objetivos simultáneos:
+
+\begin{itemize}[nosep]
+  \item afianzar, mediante un caso práctico, los conceptos de control automático (modelado,
+  estabilidad, diseño de reguladores), y
+  \item ejercitar el flujo de trabajo real de diseño de un equipo electrónico (especificación,
+  esquemático, PCB, prototipado).
+\end{itemize}
+
+Como caso de estudio recurrente a lo largo de los apuntes se emplea un sistema de
+\textbf{levitación / posicionamiento magnético} (coloquialmente, ``el flotador''): un objeto
+cuya posición vertical se controla mediante la fuerza magnética generada por una bobina
+alimentada en PWM, mientras que la posición se mide con un sensor de efecto Hall. Este ejemplo
+se retoma en los capítulos de modelado, electrónica de potencia, y de forma extensa en la
+segunda parte del documento (control clásico, espacio de estados y control óptimo).
+
+\begin{notabox}
+Antes de diseñar cualquier controlador conviene entender el \textbf{significado físico} de los
+parámetros de una \FdT. Por ejemplo, para el problema de ``hacer levitar una bola'':
+\begin{itemize}[nosep]
+  \item las leyes de \textbf{Newton} explican la dinámica mecánica (peso, aceleración, inercia);
+  \item las leyes de \textbf{Maxwell}, simplificadas a las ecuaciones de un circuito magnético,
+  explican el campo $B$ creado por la bobina y la fuerza que este ejerce sobre un trozo de
+  hierro que concentra las líneas de campo.
+\end{itemize}
+De las leyes físicas se pasa a un \textbf{modelo}, y el modelo es el que marca las limitaciones
+reales del sistema: un sistema \emph{inestable en lazo abierto} necesita, para poder
+controlarse, que el regulador aporte avance de fase; un sistema ya \emph{estable} en lazo
+abierto puede, en cambio, controlarse con un simple regulador proporcional (P). Conviene
+recordar también que un control puramente proporcional deja siempre un error en régimen
+permanente distinto de cero.
+\end{notabox}
+
+\subsection{No linealidad}
+
+Un mismo sistema mecánico no se comporta igual frente a una fuerza pequeña que frente a una
+fuerza grande: con fuerzas muy pequeñas puede dominar el rozamiento estático (\emph{stiction})
+y el sistema no llega a moverse, mientras que con fuerzas mayores el rozamiento dinámico es
+proporcionalmente menos importante. Esta es una primera manifestación de no linealidad que
+debe tenerse presente al linealizar el modelo en torno a un punto de trabajo.
+
+\section{El ciclo de vida de un producto electrónico}
+
+El desarrollo de un producto electrónico sigue, de forma general, el flujo de la
+\cref{fig:flujo-diseno}: de una necesidad o \emph{deseo} inicial se pasa a una
+\textbf{especificación} formal (a veces llamada también \emph{predesarrollo}), de ahí a un
+\textbf{diagrama de bloques funcional} --- realizado típicamente ``a lápiz y papel'' --- en el
+que se fijan tecnología, señales y funciones de cada bloque. Un buen particionado en bloques
+permite que distintos ingenieros avancen en paralelo.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=6.6cm, minimum height=0.9cm, align=center},
+  every node/.style={font=\small},
+  arr/.style={-Triangle, thick}
+]
+\node[block] (deseo) {DESEO};
+\node[block, below=0.55cm of deseo] (spec) {ESPECIFICACIÓN};
+\node[block, below=0.55cm of spec] (bloques) {DIAGRAMA DE BLOQUES FUNCIONAL};
+\node[block, below=0.55cm of bloques] (dev) {DESARROLLO / JUSTIFICACIÓN};
+\node[block, below=0.55cm of dev] (esq) {CAPTURA ESQUEMÁTICA};
+\node[block, below=0.55cm of esq] (pcb) {PCB};
+\node[block, below=0.55cm of pcb] (proto) {PROTOTIPADO};
+
+\draw[arr] (deseo) -- (spec);
+\draw[arr] (spec) -- (bloques);
+\draw[arr] (bloques) -- (dev);
+\draw[arr] (dev) -- (esq);
+\draw[arr] (esq) -- (pcb);
+\draw[arr] (pcb) -- (proto);
+\draw[arr] (proto) -- ++(0,-0.5);
+
+\node[right=0.3cm of dev, align=left, text width=4.2cm] {cálculos simulaciones códigos};
+\node[right=0.3cm of esq, align=left, text width=4.2cm] {conexiones\\ componentes};
+\node[right=0.3cm of pcb, align=left, text width=4.7cm] {outline (dimensiones mecánicas, conectores, taladros) placement routing};
+\node[right=0.3cm of proto, align=left, text width=4.7cm] {trouble-shooting  inserción debugging (¿funciona? ¿cumple especificaciones?)};
+\end{tikzpicture}
+\caption{Flujo de diseño de un equipo electrónico, desde la especificación hasta el prototipado.}
+\label{fig:flujo-diseno}
+\end{figure}
+
+En cada fase es recomendable realizar un \emph{design check}: una revisión sistemática de las
+razones por las que se ha tomado cada decisión de diseño. Estas reuniones de diseño sirven para
+comprobar, criticar y validar todo lo hecho hasta el momento. En el paso a PCB es especialmente
+importante el \textbf{placement} (colocación de componentes): un buen esquemático puede
+arruinarse con un mal placement, mientras que un placement acertado facilita enormemente el
+routing posterior.
+
+Tras el prototipado, y una vez resueltas las incidencias, el producto entra en la fase de
+\textbf{pre-serie}, donde se atienden los requisitos de industrialización, normativa y
+homologación; y finalmente en \textbf{producción en serie} (\emph{full production}), fase en la
+que ya no existe flexibilidad de diseño: un error que llega hasta aquí es un desastre (el caso
+paradigmático es el del Samsung Galaxy Note~7). En producción se gestionan además la calidad
+(mediante indicadores del tipo TCR), las actualizaciones \emph{over-the-air} (OTA), la reducción
+de costes (RACIOS) y la obsolescencia de componentes.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=4.2cm, minimum height=0.9cm, align=center},
+  every node/.style={font=\small},
+  arr/.style={-Triangle, thick}
+]
+\node[block] (pre) {PRE-SERIE};
+\node[block, below=1.4cm of pre] (full) {FULL PRODUCTION};
+\node[draw, ellipse, below=1.1cm of full, minimum width=1.6cm] (end) {END};
+
+\draw[arr] (pre) -- (full);
+\draw[arr] (full) -- (end);
+
+\node[right=0.4cm of pre, align=left, text width=5cm]
+  {industrialización\\ normativa\\ homologación};
+\node[right=0.4cm of full, align=left, text width=5.4cm]
+  {calidad (TCR)\\ actualizaciones OTA\\ reducción de costes (RACIOS)\\ obsolescencia};
+\end{tikzpicture}
+\caption{Fases finales del ciclo de vida: de la pre-serie a la producción.}
+\end{figure}
+
+\subsection{Tiempos característicos}
+
+Como orden de magnitud, en el sector (a partir de ejemplos de la industria aeroespacial, como
+AESA) se manejan los siguientes tiempos:
+
+\begin{itemize}[nosep]
+  \item \textbf{ciclo de producto}: inferior a 2 años (la velocidad de evolución de la
+  tecnología hace que un ciclo de diseño demasiado largo quede obsoleto antes de salir al
+  mercado);
+  \item \textbf{ciclo de diseño}: inferior a 6 meses (en la actualidad, en proyectos de
+  referencia, del orden de 8 meses).
+\end{itemize}
+
+\subsection{Ideas clave}
+
+\begin{defbox}[title={Claves del proceso de diseño}]
+\begin{itemize}[nosep]
+  \item \textbf{Top-down}: se desciende desde la especificación general hacia el detalle de
+  cada bloque, y no al revés.
+  \item \textbf{Priority}: ante un conflicto de recursos (tiempo, pines, ancho de banda\dots)
+  se resuelve siempre a favor del bloque de mayor prioridad.
+\end{itemize}
+Es útil pensar en el diseño electrónico como en una obra de albañilería que emplea distintos
+tipos de ``ladrillo'' (\emph{bricks}): el elemento base es el componente electrónico (de los
+que hoy existen del orden de \(70\,000\) referencias distintas) montado sobre un sustrato. El
+montaje ``clásico'', por cableado punto a punto, ha sido sustituido por el montaje sobre PCB.
+\end{defbox}

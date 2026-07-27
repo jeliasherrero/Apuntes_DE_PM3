@@ -1,0 +1,1035 @@
+\chapter{Electrónica de potencia: semiconductores, convertidores y disipación}
+\label{cap:potencia}
+
+\section{El actuador dentro del lazo de control}
+
+Retomando el esquema general de la \cref{fig:lazo-general}, todo sistema de control embebido
+puede descomponerse en tres bloques funcionales:
+
+\begin{defbox}[title={Los tres bloques de un sistema mecatrónico}]
+\begin{itemize}[nosep]
+  \item \textbf{``Cerebro''}: el soporte del algoritmo de control (microcontrolador).
+  \item \textbf{``Brazo''}: el actuador, que combina electrónica de potencia y elementos
+  mecatrónicos.
+  \item \textbf{``Sentidos''}: los sensores, su acondicionamiento y la conversión analógico
+  digital (instrumentación).
+\end{itemize}
+En la implementación real de cualquiera de estos tres bloques aparecen siempre
+\emph{imperfecciones} respecto al modelo teórico, que hay que tener presentes al validar el
+diseño.
+\end{defbox}
+
+Como caso de estudio, considérese el objetivo de mover un imán en el interior de un tubo
+mediante la fuerza magnética total
+
+\begin{equation}
+F_M = F_{M1} + F_{M2},
+\end{equation}
+
+suma de la fuerza imán--imán (respecto a un imán polarizador fijo) y de la fuerza
+imán--electroimán (bobina). El razonamiento cualitativo de control es directo:
+
+\begin{equation}
+\overline{V}_{RL}\uparrow \;\Rightarrow\; \overline{I}_L\uparrow \;\Rightarrow\; F_M\uparrow
+\;\Rightarrow\; z\uparrow .
+\end{equation}
+
+Es decir: se ajusta la posición $z$ actuando sobre la tensión media aplicada a la bobina,
+$\overline{V}_{RL}$. La forma habitual de generar esa tensión --- y, en general, el método
+habitual de control de convertidores conmutados --- es mediante \textbf{modulación de anchura
+de pulsos (PWM)}: un bloque PWM genera una señal digital de ciclo de servicio $d$, que un
+\emph{driver} de potencia convierte en la tensión $V_{RL}$ aplicada a la carga.
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=1.8cm, minimum height=0.9cm, font=\small},
+  >=Triangle]
+\node[block] (n) {$n^{\underline{o}}$};
+\node[block, right=1.6cm of n] (act) {ACTUADOR};
+\draw[->] (n) -- node[above,font=\small]{$u$} (act);
+\draw[->] (act) -- ++(1.6,0) node[right,font=\small]{$V_{RL}$};
+\node[block, below=1.1cm of n] (pwm) {PWM};
+\node[block, right=1.6cm of pwm] (drv) {DRIVER};
+\draw[->] (pwm) -- node[above,font=\small]{$u$} node[below,font=\scriptsize]{$d$} (drv);
+\draw[->] (drv) -- ++(1.6,0) node[right,font=\small]{$V_{RL}$};
+\end{tikzpicture}
+\end{center}
+
+\section{Dispositivos semiconductores de potencia}
+
+Todo convertidor de potencia --- ya sea DC-DC o CA-CA --- se construye a partir de un pequeño
+catálogo de interruptores semiconductores. La eficiencia de la conversión exige que estos
+dispositivos trabajen en \textbf{conmutación} (ON/OFF), nunca en zona lineal (donde disiparían
+mucha potencia); lo que distingue a unos de otros es la corriente que son capaces de conducir,
+la tensión que bloquean, y sobre todo el \textbf{grado de control} que se tiene sobre su
+encendido y su apagado.
+
+\begin{defbox}[title={Cuatro capacidades que definen un dispositivo de potencia}]
+\begin{itemize}[nosep]
+  \item \textbf{Corriente}: unidireccional o bidireccional.
+  \item \textbf{Tensión de bloqueo}: unipolar o bipolar.
+  \item \textbf{Control de encendido} (\emph{turn-on}): automático (no controlado) o mediante
+  una señal externa en una puerta (\emph{gate}).
+  \item \textbf{Control de apagado} (\emph{turn-off}): automático, cuando la corriente se anula
+  de forma natural, o forzado mediante una señal externa.
+\end{itemize}
+\end{defbox}
+
+\subsection{Diodos}
+
+El \textbf{diodo} es el dispositivo de potencia más simple: no controlado, de corriente
+unidireccional y tensión de bloqueo unipolar. Conduce ($v_D\ge 0\Rightarrow$ ON) o bloquea
+($i\le 0\Rightarrow$ OFF) exclusivamente en función de la tensión y la corriente que ve, sin
+ninguna señal de control externa. Se emplea en todo el rango de potencias y frecuencias; según
+su velocidad de conmutación se distinguen diodos \emph{standard} ($<1\,\mathrm{kHz}$),
+\emph{fast} ($<25\,\mathrm{kHz}$), \emph{ultrafast} ($<200\,\mathrm{kHz}$) y Schottky (los más
+rápidos, con menor caída de tensión directa).
+
+\subsection{Tiristores (SCR)}
+
+El \textbf{tiristor} o SCR (\emph{Silicon Controlled Rectifier}) es un dispositivo
+\textbf{semicontrolado}: la corriente es unidireccional, pero la tensión de bloqueo es bipolar.
+El encendido se controla aplicando un pulso de corriente $i_G$ en su puerta; una vez encendido,
+el apagado ya \textbf{no} se puede forzar por puerta --- ocurre de forma natural cuando la
+corriente por el dispositivo se anula (por ejemplo, al cruzar por cero una forma de onda
+alterna). Se utiliza en aplicaciones de \textbf{alta potencia} y \textbf{muy baja frecuencia}
+(tradicionalmente ligado a la red eléctrica, $<500\,\mathrm{Hz}$).
+
+\subsection{TRIAC}
+
+El \textbf{TRIAC} (\emph{Triode for Alternating Current}) equivale, funcionalmente, a dos SCR
+conectados en antiparalelo sobre un mismo chip: por eso puede conducir \textbf{corriente
+bidireccional}, lo que lo hace especialmente adecuado para controlar cargas alimentadas
+directamente en corriente alterna. Como el SCR, es semicontrolado --- se dispara con un pulso
+de corriente en la puerta y se apaga solo, al pasar la corriente por cero --- y se emplea en
+aplicaciones de potencia \textbf{media-baja} y \textbf{muy baja frecuencia}
+($<500\,\mathrm{Hz}$).
+
+\subsection{Clasificación de los dispositivos}
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Dispositivo & Control & Potencia & Frecuencia \\
+\midrule
+Diodo & no controlado & todas & todas \\
+SCR (tiristor) & semicontrolado & alta & muy baja \\
+TRIAC & semicontrolado & baja-media & muy baja \\
+BJT & controlado & media & media \\
+MOSFET & controlado & baja-media & media-alta \\
+IGBT & controlado & media-alta & media \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Los dispositivos totalmente \textbf{controlados} (BJT, MOSFET, IGBT) permiten forzar tanto el
+encendido como el apagado mediante una señal de control, lo que los hace imprescindibles para
+generar PWM a frecuencias medias-altas --- como en los convertidores DC-DC de este capítulo.
+Los \textbf{semicontrolados} (SCR, TRIAC) solo permiten forzar el encendido, y por ello se
+limitan a aplicaciones de muy baja frecuencia: típicamente, control directo de la red eléctrica
+de 50/60\,Hz, como se verá en la sección de convertidores CA-CA.
+
+\section{Tipos de convertidores de potencia}
+
+Según el tipo de conversión que realizan (y el sentido del flujo de potencia), los convertidores
+se clasifican en cuatro grandes familias:
+
+\begin{center}
+\begin{tabular}{@{}p{2.6cm}p{3.6cm}p{7cm}@{}}
+\toprule
+Convertidor & También llamado & Conversión \\
+\midrule
+CA-CC & Rectificador & de alterna (bipolar) a continua (unipolar) \\
+CC-CC & DC-DC & de continua a continua (distinto nivel de tensión/corriente) \\
+CC-CA & Inversor & de continua a alterna \\
+CA-CA & --- & de alterna a alterna (misma o distinta frecuencia/amplitud) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Este capítulo desarrolla en detalle los dos casos más habituales en el control de actuadores
+embebidos: los convertidores \textbf{CC-CC (DC-DC)}, para cargas de continua (bobinas, motores
+DC), y los convertidores \textbf{CA-CA}, para cargas que se alimentan directamente de la red
+alterna (motores de CA, resistencias calefactoras, iluminación). Al final del capítulo se
+compara explícitamente cuándo conviene emplear cada uno.
+
+\section{Convertidores CC-CC (DC-DC)}
+
+\subsection{Topología en puente completo (full bridge / H-bridge)}
+\label{sec:puente-completo-teoria}
+
+La topología más habitual para aplicar una tensión de ambos signos sobre una carga (bobina,
+motor de continua, etc.) es el \textbf{puente completo}, con cuatro interruptores controlados
+$S_1,\dots,S_4$:
+
+\begin{figure}[htb]
+\centering
+\begin{circuitikz}[scale=1.05, european]
+\draw (0,0) to[battery1, l=$V_{CC}$] (0,4) -- (1,4);
+\draw (1,4) -- (4,4);
+\draw (1,4) to[switch, l=$S_1$] (1,2) to[switch, l=$S_2$] (1,0);
+\draw (4,4) to[switch, l=$S_3$] (4,2) to[switch, l=$S_4$] (4,0);
+\draw (1,0) -- (4,0);
+\draw (0,0) -- (1,0);
+\draw (1,2) to[L, l=carga] (4,2);
+\node[left=2pt] at (1,2) {$A$};
+\node[right=2pt] at (4,2) {$B$};
+\end{circuitikz}
+\caption{Puente completo (\emph{full bridge}): la carga se conecta entre los nudos $A$ y $B$,
+y $V_{AB}=V_{RL}$.}
+\label{fig:full-bridge}
+\end{figure}
+
+La carga se conecta entre los dos nudos centrales del puente, $A$ y $B$, de modo que
+$V_{AB} = V_{RL}$. La regla de oro de esta topología es que \textbf{nunca deben cerrarse a la
+vez los dos interruptores de una misma rama} ($S_1$ y $S_2$, o $S_3$ y $S_4$), ya que eso
+cortocircuita la fuente $V_{CC}$.
+
+\subsubsection{Control por PWM bipolar}
+
+En el control por \textbf{PWM bipolar}, en todo instante conduce una pareja diagonal de
+interruptores:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Intervalo & Interruptores & Tensión resultante \\
+\midrule
+$t_{on}$ & $S_1,S_4$ ON; \; $S_2,S_3$ OFF & $V_A=V_{CC}$, $V_B=0$ $\Rightarrow$ $V_{AB}=V_{RL}=+V_{CC}$ \\
+$t_{off}$ & $S_3,S_2$ ON; \; $S_1,S_4$ OFF & $V_B=V_{CC}$, $V_A=0$ $\Rightarrow$ $V_{AB}=V_{RL}=-V_{CC}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Ajustando $t_{on}$ y $t_{off}$ dentro de cada periodo $T$ se controla el valor medio de la
+corriente por la carga.
+
+\subsection{Ciclo de servicio y valor medio de la tensión}
+
+Se define el \textbf{ciclo de servicio} (\emph{duty cycle}) como
+
+\begin{equation}
+D = \frac{t_{on}}{T}, \qquad t_{on} = D\,T, \qquad t_{off} = (1-D)\,T .
+\end{equation}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=9.5cm, height=4cm,
+  xlabel={$t$}, ylabel={$V_{RL}$},
+  ymin=-1.5, ymax=1.5, xmin=0, xmax=3.4,
+  ytick={-1,0,1}, yticklabels={$-V_{CC}$,,$+V_{CC}$},
+  xtick=\empty, axis lines=middle,
+  ]
+\addplot[thick, const plot, samples at={0,0.7,0.7,1.6,1.6,2.3,2.3,3.2}]
+  coordinates {(0,1)(0.7,1)(0.7,-1)(1.6,-1)(1.6,1)(2.3,1)(2.3,-1)(3.2,-1)};
+\draw[dashed] (axis cs:0,0.4) -- (axis cs:3.2,0.4);
+\node[right,font=\scriptsize] at (axis cs:3.2,0.4) {$\overline{V}_{RL}$};
+\end{axis}
+\end{tikzpicture}
+\caption{Forma de onda de $V_{RL}$ bajo PWM bipolar: $t_{on}=D\,T$ a $+V_{CC}$, $t_{off}=(1-D)T$
+a $-V_{CC}$.}
+\end{figure}
+
+El valor medio en un periodo es
+
+\begin{equation}
+\overline{V}_{RL} = \frac{1}{T}\int_0^T V_{RL}(t)\,dt
+= \frac{1}{T}\Big[D\,T\cdot V_{CC} - (1-D)\,T\cdot V_{CC}\Big]
+= (2D-1)\,V_{CC}.
+\end{equation}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=7cm, height=5cm,
+  xlabel={$D$}, ylabel={$\overline{V}_{RL}$},
+  xmin=0, xmax=1, ymin=-1.3, ymax=1.3,
+  xtick={0,0.5,1}, ytick={-1,0,1}, yticklabels={$-V_{CC}$,0,$+V_{CC}$},
+  axis lines=middle,
+  ]
+\addplot[thick, mark=*, domain=0:1, samples=2] {2*x-1};
+\end{axis}
+\end{tikzpicture}
+\caption{Relación lineal entre el ciclo de servicio $D$ y la tensión media aplicada a la carga.
+La tensión media está acotada por las limitaciones físicas $\pm V_{CC}$.}
+\end{figure}
+
+Nótese que $\overline{V}_{RL}$ está siempre acotada entre $-V_{CC}$ y $+V_{CC}$: si la
+especificación de control exige una consigna que quede fuera de ese rango (por ejemplo, un
+control de velocidad de un vehículo eléctrico que pida acelerar de \(100\,\mathrm{km/h}\) a
+\(200\,\mathrm{km/h}\) de forma instantánea) el sistema saturará, y esa saturación debe tenerse
+en cuenta en el diseño del regulador.
+
+\subsection{Dinámica de la corriente en la carga}
+
+En realidad la variable de interés para el control no es $V_{RL}$ sino la \textbf{corriente}
+$I_L$, que es la que determina la fuerza $F$ (o el par, en el caso de un motor):
+
+\begin{center}
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=1.3cm, minimum height=0.8cm, font=\small},
+  >=Triangle]
+\node[block] (u) {$V_{RL}$};
+\node[block, right=1.3cm of u] (il) {$L,R$};
+\node[block, right=1.3cm of il] (f) {$F$};
+\node[block, right=1.3cm of f] (z) {$z$};
+\draw[->] (u) -- node[above,font=\small]{$u$} (u);
+\draw[->] ($(u)+(-1.1,0)$) -- (u);
+\draw[->] (u) -- (il);
+\draw[->] (il) -- node[above,font=\small]{$I_L$} (f);
+\draw[->] (f) -- (z) node[right=0.2cm,font=\small]{$z$};
+\end{tikzpicture}
+\end{center}
+
+La bobina (más su resistencia serie $R$) obedece a la ecuación diferencial
+
+\begin{equation}
+V_{RL} = I_L R + L\,\frac{dI_L}{dt},
+\end{equation}
+
+que \emph{no} da directamente el valor de $I_L$, sino que indica cómo cambia frente a
+$V_{RL}$. Al aplicar una $V_{RL}$ periódica en PWM, la corriente $I_L(t)$ presenta un rizado
+triangular que, sistema estable mediante, acaba convergiendo a un \textbf{régimen periódico
+permanente}.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=9.5cm,height=3.6cm,xlabel={$t$},ylabel={$I_L$},
+  xtick=\empty,ytick=\empty,axis lines=left]
+\addplot[thick,blue,domain=0:6,samples=150]
+ {0.3 + 0.9/(1+exp(-1.6*(x-2))) + 0.05*sin(x*360)};
+\end{axis}
+\end{tikzpicture}
+\caption{Evolución de $I_L(t)$ bajo excitación PWM: tras un transitorio, la corriente converge
+a una forma de onda triangular periódica en torno a un valor medio.}
+\end{figure}
+
+\subsection{Hipótesis de pequeño rizado y modelo promediado}
+
+Trabajar con la forma de onda triangular exacta de $I_L(t)$ es incómodo. Cuando la constante de
+tiempo eléctrica de la carga es mucho mayor que el periodo de conmutación,
+
+\begin{equation}
+\frac{L}{R} \gg T \quad\Longleftrightarrow\quad L\omega \gg R
+\qquad (\omega = 2\pi/T),
+\end{equation}
+
+la bobina responde ``lentamente'' frente a un trozo muy pequeño de la curva exponencial de
+carga/descarga, de forma que esta se aproxima bien por un segmento recto: es la
+\textbf{hipótesis de pequeño rizado} (HPR). Bajo esta hipótesis se puede sustituir la corriente
+real por su valor medio,
+
+\begin{equation}
+I_L(t) \approx \overline{I}_L(t) \qquad (\Delta I_L \ll I_L),
+\end{equation}
+
+lo que da lugar al \textbf{modelo promediado} del convertidor, mucho más manejable para el
+diseño del control. Como orden de magnitud típico de trabajo: $L\simeq 6\text{,}3\,\mathrm{mH}$,
+$f\simeq 10\,\mathrm{kHz}$; frecuencias de conmutación altas e inductancias grandes favorecen un
+rizado pequeño.
+
+La amplitud del rizado puede estimarse linealizando la ecuación diferencial en un semiperiodo:
+
+\begin{equation}
+\Delta I_L \approx \frac{V_{CC}-\overline{V}_R}{L}\;D\,T .
+\end{equation}
+
+\subsubsection{Régimen permanente en continua}
+
+En \textbf{régimen permanente} frente a una excitación periódica (o, para el valor medio, en
+continua), la bobina se comporta como un cortocircuito y el condensador como un circuito
+abierto:
+
+\begin{equation}
+\overline{V}_L = \overline{I}_L\cdot (L j\omega)\Big|_{\omega=0} = 0,
+\qquad \overline{I}_C = 0 .
+\end{equation}
+
+\begin{ejbox}[title={Corriente media en régimen permanente}]
+Para un convertidor con salida $R$, con $V_{CC}=12\,\mathrm{V}$ y $D=0\text{,}5$, si la bobina
+en continua es un cortocircuito, toda la tensión media cae en $R$:
+
+\begin{equation}
+\overline{I}_R = \frac{\overline{V}_A}{R} = \frac{D\,V_{CC}}{R}.
+\end{equation}
+\end{ejbox}
+
+\subsection{Régimen transitorio: función de transferencia del convertidor}
+
+Para el diseño del lazo de control interesa además la dinámica \emph{transitoria}, es decir, la
+\FdT{} entre el ciclo de servicio $d(s)$ y la corriente de salida. Considérese el filtro de
+salida $LC$ con carga $R$:
+
+\begin{figure}[htb]
+\centering
+\begin{circuitikz}[scale=1, european]
+\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,3) to[L, l=$L$] (3,3);
+\draw (3,3) to[C, l=$C$] (3,0) -- (0,0);
+\draw (3,3) -- (5,3) to[R, l=$R$] (5,0) -- (3,0);
+\end{circuitikz}
+\caption{Modelo promediado del convertidor visto como una fuente de tensión $d(s)\,V_{CC}$
+atacando un filtro $LC$ con carga resistiva $R$.}
+\end{figure}
+
+Empleando el divisor de tensión formado por $Z_1=Ls$ y $Z_2 = R\,\big/(1+RCs)$,
+
+\begin{equation}
+V_R(s) = d(s)\,V_{CC}\cdot\frac{Z_2(s)}{Z_1(s)+Z_2(s)}
+\;\Longrightarrow\;
+I_R(s)\,R = d(s)\,V_{CC}\;\frac{R}{LCR\,s^2 + Ls + R},
+\end{equation}
+
+de donde la \FdT{} buscada, de \textbf{segundo orden}, resulta
+
+\begin{equation}
+\boxed{\;\dfrac{I_R(s)}{d(s)} = \dfrac{V_{CC}}{LCR\,s^2 + Ls + R}\;}
+\end{equation}
+
+En régimen permanente ($s\to 0$) esta expresión recupera el resultado ya obtenido,
+$\overline{I}_R = V_{CC}D/R$.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=10cm,height=4cm,xlabel={$t$},ylabel={$I_R(t)$},xtick=\empty,ytick=\empty,
+  axis lines=left, legend pos=outer north east]
+\addplot[thick,blue,domain=0:8,samples=160]
+  {0.4 + 0.025*sin(x*320) + 0.25/(1+exp(-3*(x-3)))};
+\addlegendentry{modelo exacto}
+\addplot[thick,red,dashed,domain=0:8,samples=160]
+  {0.4 + 0.25/(1+exp(-1.4*(x-3)))};
+\addlegendentry{modelo promediado (HPR)}
+\draw[dashed] (axis cs:3,0.05) -- (axis cs:3,0.75) node[above,font=\scriptsize]{$D:0{,}5\to0{,}6$};
+\end{axis}
+\end{tikzpicture}
+\caption{Comparación cualitativa entre el modelo exacto (con rizado) y el modelo promediado
+(HPR) ante un escalón de ciclo de servicio de $D=0\text{,}5$ a $D=0\text{,}6$. El modelo
+promediado captura correctamente la evolución del valor medio.}
+\end{figure}
+
+\begin{notabox}
+El modelo promediado (HPR) no reproduce el rizado de conmutación, pero sí captura fielmente la
+evolución del \textbf{valor medio} de la corriente, que es la variable relevante para el diseño
+del lazo de control de posición/velocidad/fuerza. Todo el diseño de control de los capítulos
+siguientes se apoya en este modelo promediado.
+\end{notabox}
+
+\subsection{De la teoría al integrado: el driver de puente completo Allegro A4973}
+\label{sec:a4973}
+
+El puente completo de la \cref{fig:full-bridge} rara vez se construye con cuatro interruptores
+discretos: en aplicaciones de baja/media potencia (motores de continua, bobinas de
+posicionamiento, como el levitador magnético de estos apuntes) se emplea un \textbf{driver
+integrado} que incluye los cuatro transistores de potencia, su lógica de disparo antisolapamiento
+(\emph{shoot-through}) y protecciones. El \textbf{Allegro A4973} es un ejemplo típico de este
+tipo de circuito, pensado para accionar motores de continua o bobinas con corrientes de hasta
+$\pm 3\,\mathrm{A}$ y tensión de carga de hasta $50\,\mathrm{V}$.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\textwidth]{figures/a4973_arduino_shield.png}
+\caption{Esquemático real de un \emph{shield} de Arduino UNO basado en el A4973 (U1), usado para
+accionar la bobina del levitador magnético. \emph{Fuente: material docente de la asignatura.}}
+\label{fig:a4973-shield}
+\end{figure}
+
+\subsubsection{Pines de control y tabla de verdad}
+
+Frente al puente completo ``genérico'' de cuatro interruptores independientes, el A4973 reduce el
+control a un puñado de pines lógicos que fijan de forma segura (sin riesgo de cortocircuitar la
+alimentación) el estado de las cuatro ramas:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Pin & Función & Uso típico \\
+\midrule
+\texttt{LOGIC\_SUPPLY} & Alimentación de la lógica interna & $3\text{,}3$--$5\,\mathrm{V}$ \\
+\texttt{LOAD\_SUPPLY} & Alimentación del puente (potencia) & hasta $50\,\mathrm{V}$ \\
+\texttt{$\sim$EN} & Habilitación del puente (activo en bajo) & PWM $\Rightarrow$ magnitud de $I_L$ \\
+\texttt{PHASE} & Sentido de la corriente de salida & nivel digital $\Rightarrow$ signo de $I_L$ \\
+\texttt{$\sim$BRAKE} & Frenado activo (activo en bajo) & normalmente inactivo (a nivel alto) \\
+\texttt{MODE} & Modo de decaimiento de corriente & lento (slow) / rápido (fast) \\
+\texttt{REF} / \texttt{RC} & Referencia y temporización del limitador interno de corriente & fijan $I_{TRIP}$ \\
+\texttt{SENSE} & Resistencia de \emph{sensado} de corriente & a masa, mide $I_L$ \\
+\texttt{OUTA}/\texttt{OUTB} & Salidas de potencia hacia la carga & a los terminales de la bobina/motor \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Internamente, \texttt{PHASE} y \texttt{$\sim$EN} gobiernan las cuatro ramas del puente según la
+tabla de verdad del fabricante:
+
+\begin{center}
+\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$\sim$EN & PHASE & $\sim$BRAKE & Estado de las salidas \\
+\midrule
+H & X & H & OUTA, OUTB en alta impedancia (puente deshabilitado) \\
+L & H & H & OUTA $=$ fuente (source), OUTB $=$ sumidero (sink) $\Rightarrow$ corriente en un sentido \\
+L & L & H & OUTA $=$ sumidero, OUTB $=$ fuente $\Rightarrow$ corriente en el sentido opuesto \\
+X & X & L & Frenado: ambas salidas a masa (baja impedancia) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Es decir: \textbf{\texttt{PHASE} decide el signo} de la tensión aplicada a la carga (equivalente
+a elegir la pareja diagonal $S_1,S_4$ o $S_2,S_3$ del puente teórico), mientras que
+\textbf{\texttt{$\sim$EN} decide si el puente está activo}. Aplicando PWM sobre \texttt{$\sim$EN}
+con \texttt{PHASE} fijo se obtiene una tensión media proporcional al ciclo de servicio, pero de
+un único signo por cada valor de \texttt{PHASE}: esta forma de generar el PWM se conoce como
+\textbf{control por signo-magnitud} (\emph{sign/magnitude}), y es distinta del PWM bipolar
+descrito en la \cref{fig:full-bridge}, donde en cada periodo se conmutaba entre $+V_{CC}$ y
+$-V_{CC}$.
+
+Además del control externo de \texttt{$\sim$EN}/\texttt{PHASE}, el A4973 incorpora un
+\textbf{limitador interno de corriente} tipo \emph{chopper}: mientras el puente está habilitado,
+compara la caída en la resistencia de \texttt{SENSE} con la tensión de \texttt{REF} y, si se
+supera el umbral $I_{TRIP}$, corta la corriente durante un tiempo fijado por el condensador de
+\texttt{RC}. El pin \texttt{MODE} decide cómo se recircula la corriente durante ese corte:
+
+\begin{itemize}[nosep]
+  \item \textbf{decaimiento lento (\emph{slow decay})}: se cortocircuita la carga a través del
+  propio puente (ambas salidas al mismo nivel), de modo que la corriente decae lentamente,
+  limitada solo por la resistencia serie de la bobina;
+  \item \textbf{decaimiento rápido (\emph{fast decay})}: se invierte momentáneamente el puente,
+  de modo que la corriente decae mucho más deprisa (mejor seguimiento de consignas rápidas, a
+  costa de más rizado y pérdidas de conmutación).
+\end{itemize}
+
+\subsubsection{La conexión real con el Arduino UNO}
+
+En el esquemático de la \cref{fig:a4973-shield}, el A4973 (U1) se conecta al Arduino UNO y a la
+alimentación de la siguiente manera:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Pin del A4973 & Conectado a & Efecto \\
+\midrule
+\texttt{LOGIC\_SUPPLY} & $+3\text{,}3\,\mathrm{V}$ (Arduino) & alimenta la lógica interna \\
+\texttt{LOAD\_SUPPLY} & $+12\,\mathrm{V}$ externa (CN1-1) & alimenta el puente que ataca la bobina \\
+\texttt{$\sim$EN} & Arduino \textbf{D9} (PWM) & ciclo de servicio $\Rightarrow$ \emph{magnitud} de $I_L$ \\
+\texttt{PHASE} & Arduino \textbf{D2} (digital) & nivel $\Rightarrow$ \emph{signo} de $I_L$ \\
+\texttt{$\sim$BRAKE} & fijo a $+3\text{,}3\,\mathrm{V}$ & frenado inactivo \\
+\texttt{MODE} & a masa a través de $R_1=10\,\mathrm{k}\Omega$ & decaimiento lento \\
+\texttt{REF}/\texttt{RC} & al mismo nudo, a masa a través de $R_1$ & limitador interno prácticamente al mínimo \\
+\texttt{OUTA}/\texttt{OUTB} & CN2-1/CN2-2 & terminales de la bobina del levitador \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Con esta configuración, el esquema es exactamente el de \textbf{control por signo-magnitud}
+descrito arriba: el microcontrolador genera el PWM directamente sobre \texttt{$\sim$EN} (pin
+\textbf{D9}, que en el Arduino UNO dispone de salida de \emph{hardware PWM}) para fijar la
+magnitud de la corriente media por la bobina, y decide el sentido de la fuerza aplicada
+escribiendo un simple nivel alto/bajo en \textbf{D2} (\texttt{PHASE}). El modo de decaimiento
+queda fijado por hardware en \emph{slow decay} mediante $R_1$, que también satura el limitador
+interno de corriente a un valor muy bajo --- en la práctica, la protección de sobrecorriente
+relevante en este diseño es la que impone el propio lazo de control por software, no el
+limitador \emph{chopper} interno del A4973.
+
+\begin{notabox}
+Comparado con el puente completo ``de cuatro interruptores'' del
+\cref{sec:puente-completo-teoria}\footnote{Véase la \cref{fig:full-bridge} y el control por PWM
+bipolar.}, nótese que aquí \textbf{un único canal de PWM} (\texttt{$\sim$EN}, D9) basta para
+controlar la magnitud, porque el propio integrado se encarga de que nunca se solapen las
+conducciones de una misma rama: el diseñador del sistema solo debe elegir, en cada instante, la
+pareja (magnitud, signo) que quiere aplicar a la bobina, exactamente como exige el modelo de
+control desarrollado en las secciones anteriores de este capítulo.
+\end{notabox}
+
+\section{Convertidores CA-CA}
+
+Cuando la carga se alimenta directamente de la red alterna (motores de CA, resistencias
+calefactoras, iluminación), no tiene sentido rectificarla a continua para después volver a
+generar alterna: basta con regular, de una forma u otra, la propia forma de onda de red. A eso
+se dedican los convertidores CA-CA.
+
+\subsection{Clasificación}
+
+\begin{itemize}[nosep]
+  \item \textbf{Con circuito intermedio} (CA-CC-CA): se rectifica primero a continua, se filtra
+  ($C$, $L$ o $LC$) y se vuelve a convertir a alterna con un inversor. Es la solución más
+  utilizada actualmente, porque permite cambiar libremente la frecuencia de salida.
+  \item \textbf{Directos} (monofásicos o trifásicos): el convertidor actúa directamente sobre la
+  onda de red, sin pasar por continua:
+  \begin{itemize}[nosep]
+    \item \textbf{reguladores o variadores de CA}: la frecuencia de salida es igual (o un
+    submúltiplo) de la de entrada;
+    \item \textbf{convertidores matriciales / cicloconvertidores}: permiten una frecuencia de
+    salida distinta de la de entrada.
+  \end{itemize}
+\end{itemize}
+
+Los dispositivos habituales en los convertidores CA-CA directos son los tiristores y TRIAC
+vistos en la sección anterior, precisamente porque su apagado natural en el cruce por cero de
+la corriente encaja de forma natural con la propia forma de onda de la red. El resto de esta
+sección se centra en los reguladores de CA directos monofásicos, cuyas dos estrategias de
+control son el \textbf{control por fase} y el \textbf{control por semiciclos}.
+
+\begin{notabox}[title={Aplicación en esta asignatura: calentamiento del cilindro de inyección}]
+El convertidor CA-CA desarrollado en esta sección es el que se empleará para alimentar las
+\textbf{resistencias calefactoras} del cilindro de la máquina de inyección de plásticos que se
+diseña en la asignatura de \emph{Proyecto de Módulo~3}: la potencia entregada a cada
+resistencia se regula mediante un TRIAC, variando la fracción de la onda de red que llega a la
+carga, sin necesidad de rectificar ni de cambiar la frecuencia. Como se verá, la elevada
+inercia térmica de este tipo de carga hace que el \textbf{control por semiciclos} sea, en este
+caso, la estrategia más adecuada.
+\end{notabox}
+
+\subsection{Control por fase}
+
+En el \textbf{control por fase} (\emph{phase control}), el TRIAC se dispara en un ángulo
+$\alpha$ dentro de cada semiciclo de la red, dejando pasar a la carga solo la parte de la onda
+posterior al disparo:
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=9cm,height=3.4cm,xlabel={$\omega t$},ylabel={$v$},
+  xtick=\empty,ytick=\empty,axis lines=left,ymin=-1.3,ymax=1.3]
+\addplot[thick,gray,domain=0:2*pi,samples=150] {sin(deg(x))};
+\addplot[thick,blue,domain=0.9:pi,samples=60] {sin(deg(x))};
+\addplot[thick,blue,domain={pi+0.9}:{2*pi},samples=60] {sin(deg(x))};
+\end{axis}
+\end{tikzpicture}
+\caption{Control por fase: la red $v_s$ (gris) se deja pasar a la carga (azul) solo a partir del
+ángulo de disparo $\alpha$ en cada semiciclo.}
+\end{figure}
+
+\begin{itemize}[nosep]
+  \item la frecuencia de salida es igual a la de la red ($f_{salida}=f_{red}$);
+  \item válido para cargas \textbf{rápidas}, ya que la potencia se ajusta ciclo a ciclo;
+  \item introduce un \textbf{contenido armónico elevado} (la forma de onda recortada está lejos
+  de una sinusoide), lo que puede requerir filtrado adicional;
+  \item necesita un \textbf{detector de paso por cero} para sincronizar el disparo con la red.
+\end{itemize}
+
+Para una carga puramente resistiva $R$, alimentada con $v_s(t)=V_m\sin(\omega t)$ y disparo en
+$\alpha$, el valor eficaz de la tensión de salida es
+
+\begin{equation}
+V_{o,\mathrm{rms}} = \frac{V_m}{\sqrt{2}}\sqrt{1-\frac{\alpha}{\pi}+\frac{\sin(2\alpha)}{2\pi}}.
+\label{eq:vorms-alpha}
+\end{equation}
+
+La \cref{eq:vorms-alpha} es \textbf{trascendente en $\alpha$} (aparece dentro y fuera del seno):
+no se puede despejar $\alpha$ en función de $V_{o,\mathrm{rms}}$ de forma cerrada, y hay que
+resolverla \textbf{numéricamente}. La función del lado derecho es monótona decreciente en
+$\alpha\in[0,\pi]$ (vale $V_m/\sqrt{2}$ en $\alpha=0$ y $0$ en $\alpha=\pi$), lo que garantiza la
+convergencia de un método sencillo de \textbf{bisección}:
+
+\begin{lstlisting}[style=pythonstyle, caption={Cálculo iterativo de $\alpha$ a partir de $V_m$ y
+$V_{o,\mathrm{rms}}$ (\cref{eq:vorms-alpha}) mediante bisección.}, label={lst:alpha-biseccion}]
+import math
+
+def calcula_alpha(Vm, Vo_rms, tol=1e-6, max_iter=100):
+    """Despeja alpha (en rad) de V_o,rms = (Vm/sqrt(2))*sqrt(1 - a/pi + sin(2a)/(2*pi))
+    por biseccion, aprovechando que el lado derecho es monotono decreciente en [0, pi]."""
+
+    def f(a):
+        return (Vm / math.sqrt(2)) * math.sqrt(
+            1 - a / math.pi + math.sin(2 * a) / (2 * math.pi)
+        ) - Vo_rms
+
+    if not (0 <= Vo_rms <= Vm / math.sqrt(2)):
+        raise ValueError("Vo_rms fuera del rango alcanzable [0, Vm/sqrt(2)]")
+
+    a_lo, a_hi = 0.0, math.pi
+    for iteracion in range(1, max_iter + 1):
+        a_mid = 0.5 * (a_lo + a_hi)
+        if f(a_mid) > 0:
+            a_lo = a_mid
+        else:
+            a_hi = a_mid
+        if (a_hi - a_lo) < tol:
+            break
+
+    return 0.5 * (a_lo + a_hi), iteracion
+
+
+if __name__ == "__main__":
+    Vm = 325.0       # tension de pico de red (230 Vrms)
+    Vo_rms = 180.0   # tension eficaz de salida deseada
+
+    alpha_rad, n_iter = calcula_alpha(Vm, Vo_rms)
+    print(f"alpha = {alpha_rad:.4f} rad = {math.degrees(alpha_rad):.2f} grados "
+          f"({n_iter} iteraciones)")
+\end{lstlisting}
+
+\begin{notabox}
+La bisección converge siempre (no diverge ni oscila), a costa de ser relativamente lenta (cada
+iteración solo gana un bit de precisión). Con $\mathrm{tol}=10^{-6}\,\mathrm{rad}$ bastan del
+orden de $20$ iteraciones, absolutamente irrelevante en tiempo de cálculo para un ajuste que se
+hace una vez, no dentro del lazo de control en tiempo real.
+\end{notabox}
+
+\subsection{Control por semiciclos (\emph{integral cycle control})}
+
+En el \textbf{control por semiciclos} (también llamado control \emph{on-off} o \emph{burst
+control}), la carga se conecta a la red durante un número entero de semiciclos completos ($n$) y
+se desconecta durante otros ($m$), sin recortar ninguna onda:
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=9.5cm,height=3.2cm,xlabel={$t$},ylabel={$v_o$},
+  xtick=\empty,ytick=\empty,axis lines=left,ymin=-1.3,ymax=1.3]
+\addplot[thick,gray,domain=0:6*pi,samples=200] {sin(deg(x))};
+\addplot[thick,blue,domain=0:2*pi,samples=80] {sin(deg(x))};
+\addplot[thick,blue,domain=4*pi:6*pi,samples=80] {sin(deg(x))};
+\end{axis}
+\end{tikzpicture}
+\caption{Control por semiciclos: un ciclo completo de red conectado a la carga (azul, $n=1$)
+seguido de un ciclo desconectado ($m=1$, solo se muestra la red de fondo, en gris);
+$k=n/(n+m)=0{,}5$.}
+\end{figure}
+
+\begin{itemize}[nosep]
+  \item equivale a un PWM, pero con un periodo mucho más largo (múltiplos del periodo de red),
+  por lo que la frecuencia de salida es menor que la de la red ($f_{salida}<f_{red}$);
+  \item \textbf{no es válido para cargas rápidas}: solo tiene sentido cuando la constante de
+  tiempo de la carga es mucho mayor que el periodo de conmutación --- es exactamente el caso de
+  las resistencias calefactoras del cilindro de inyección de \emph{Proyecto de Módulo~3}, cuya
+  inercia térmica es muy alta;
+  \item apenas introduce distorsión armónica, porque cada semiciclo que se deja pasar es una
+  sinusoide completa, sin recortar;
+  \item también necesita un detector de paso por cero, para disparar exactamente al principio
+  de cada semiciclo (y no a mitad, lo que generaría un salto brusco de corriente).
+\end{itemize}
+
+Definiendo $k=n/(n+m)$ como la fracción de semiciclos conectados,
+
+\begin{equation}
+V_{o,\mathrm{rms}} = \frac{V_s}{\sqrt{2}}\sqrt{k},
+\qquad
+\mathrm{pf} = \sqrt{k},
+\end{equation}
+
+donde $\mathrm{pf}$ es el factor de potencia visto desde la red.
+
+\begin{notabox}[title={Fase frente a semiciclos}]
+El control por fase responde rápido (ciclo a ciclo) pero ensucia la red con armónicos; el
+control por semiciclos es limpio pero lento (solo sirve si la carga ``no se entera'' de que se
+la conecta y desconecta en bloques de varios ciclos). La elección depende, por tanto, de la
+constante de tiempo de la carga frente al periodo de red.
+\end{notabox}
+
+\subsection{Disparo del TRIAC con DIAC}
+
+Como el TRIAC necesita un pulso de corriente en su puerta para dispararse, y ese disparo debe
+repetirse en el ángulo adecuado dentro de cada semiciclo, una solución analógica clásica emplea
+un \textbf{DIAC} (\emph{Diode for Alternating Current}): un dispositivo bidireccional sin puerta
+que permanece en OFF mientras la tensión en sus extremos no supera una tensión de ruptura
+$V_{BO}$ (típicamente en torno a $30\,\mathrm{V}$), y conmuta bruscamente a ON al superarla. Un
+circuito $RC$ (con una resistencia variable) alimentado desde la red carga un condensador cuya
+tensión sigue, con cierto retraso variable, a la propia red; cuando esa tensión alcanza $V_{BO}$,
+el DIAC conduce y dispara el TRIAC. Variando la resistencia se varía el retraso y, con él, el
+ángulo de disparo $\alpha$ --- es el principio de funcionamiento de los reguladores de velocidad
+analógicos de motores universales (por ejemplo, en herramientas eléctricas o electrodomésticos
+con motor de escobillas).
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/triac_diac_rc.png}
+\caption{Regulador de velocidad analógico (sin microcontrolador) de un motor universal mediante
+disparo de TRIAC con DIAC: el potenciómetro de $1\,\mathrm{M}\Omega$ fija el retraso del $RC$ y,
+con él, el ángulo de disparo. \emph{Fuente: material docente de la asignatura.}}
+\label{fig:triac-diac}
+\end{figure}
+
+Nótese que este circuito \textbf{no necesita microcontrolador}: todo el lazo de disparo es
+analógico, y por eso resulta atractivo en aplicaciones de bajo coste (reguladores de velocidad de
+herramientas eléctricas, ventiladores, luminarias). Su inconveniente es que el ángulo de disparo
+lo fija directamente una resistencia variable manual, sin posibilidad de un lazo de control
+realimentado: para eso hace falta que sea el propio microcontrolador quien decida, en cada
+semiciclo, el ángulo de disparo, como se describe más adelante.
+
+\subsection{Detectores de paso por cero}
+
+Disparar el TRIAC en el instante adecuado exige conocer con precisión en qué momento la red pasa
+por cero. Existen varias formas de obtener esa señal (\emph{zero-crossing detector}, ZCD):
+
+\begin{itemize}[nosep]
+  \item un circuito básico con un diodo Zener, sin aislamiento galvánico respecto a la red;
+  \item un comparador (amplificador operacional) tras un transformador reductor;
+  \item un \textbf{optoacoplador}, que además proporciona aislamiento galvánico entre la red y
+  la electrónica de control --- la opción preferible cuando el resto del sistema
+  (microcontrolador) no comparte referencia con la red.
+\end{itemize}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/zcd_variantes.png}
+\caption{Cuatro variantes de detector de paso por cero (ZCD): básico con Zener sin aislamiento;
+optoacoplador bidireccional (H11AA1) directamente sobre la red; con amplificador comparador tras
+un transformador reductor; y optoacoplador estándar (4N25) precedido de un puente de diodos que
+rectifica la red antes de excitar el LED. \emph{Fuente: material docente de la asignatura.}}
+\label{fig:zcd-variantes}
+\end{figure}
+
+Las cuatro variantes de la \cref{fig:zcd-variantes} resuelven el mismo problema con distinto
+compromiso entre coste, aislamiento y precisión:
+
+\begin{itemize}[nosep]
+  \item la versión con \textbf{Zener} es la más simple, pero al no tener aislamiento galvánico
+  obliga a que el resto de la electrónica comparta referencia con la red --- solo aceptable si
+  todo el sistema ya está a potencial de red o se emplea una fuente de alimentación aislada;
+  \item el \textbf{optoacoplador bidireccional} (tipo H11AA1, con dos LED antiparalelos en la
+  entrada) se conecta directamente a la red a través de resistencias limitadoras, y entrega una
+  señal digital ya aislada en cada semiciclo;
+  \item la versión con \textbf{amplificador comparador} reduce primero la tensión con un
+  transformador (aislamiento galvánico por el propio transformador) y usa un operacional como
+  comparador de cruce por cero, obteniendo un flanco limpio;
+  \item la versión con \textbf{optoacoplador estándar} (tipo 4N25, con un único LED) necesita
+  rectificar primero la red con un puente de diodos, ya que el LED del optoacoplador solo conduce
+  en un sentido.
+\end{itemize}
+
+\subsection{Control desde un microcontrolador: aislamiento con optotriac}
+
+Un microcontrolador no puede disparar directamente la puerta de un TRIAC conectado a la red: la
+corriente de puerta necesaria puede superar la que es capaz de entregar un pin digital y, sobre
+todo, la red no comparte referencia de masa con el microcontrolador. La solución habitual es un
+\textbf{optotriac}: un LED (excitado desde el microcontrolador a través de una resistencia
+limitadora, normalmente mediante un transistor de mando) acopla ópticamente con un pequeño TRIAC
+interno, que a su vez dispara el TRIAC de potencia. Esto proporciona aislamiento galvánico
+completo entre la parte de control (segura, a baja tensión) y la parte de potencia (conectada a
+la red).
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/optotriac_control_micro.png}
+\caption{Circuito real de control desde microcontrolador con aislamiento por optotriac: el pin
+digital \texttt{OUT\_ANG\_0} excita, a través de $R_7$, la base de un transistor de mando (J2,
+BC547) que satura y hace circular $I_F$ por el LED del optoacoplador OK1 (MOC3031M); este dispara
+el TRIAC de potencia Q1 (BTA24-600BWRG) que alimenta el contactor. \emph{Fuente: material docente
+de la asignatura.}}
+\label{fig:optotriac-micro}
+\end{figure}
+
+\begin{ejbox}[title={Dimensionado de las resistencias de excitación del optotriac}]
+El circuito de la \cref{fig:optotriac-micro} tiene \textbf{dos} resistencias que dimensionar: la
+limitadora $R_2$ del LED del optoacoplador, y la de base $R_7$ del transistor de mando.
+
+\textbf{Resistencia limitadora $R_2$.} Un optotriac necesita una corriente mínima $I_F$ por su
+LED para garantizar el disparo (dato de \emph{datasheet}, del orden de $30\,\mathrm{mA}$ para
+asegurar margen). Si se excita a través de un transistor en saturación ($V_{CE(sat)}$) desde una
+alimentación de $3{,}3\,\mathrm{V}$, y el LED presenta una caída $V_F$, la resistencia $R_2$ se
+obtiene de
+
+\begin{equation}
+3{,}3\,\mathrm{V} = I_F\cdot R_2 + V_F + V_{CE(sat)}.
+\end{equation}
+
+Con $I_F=30\,\mathrm{mA}$, $V_F=1{,}5\,\mathrm{V}$ (\emph{datasheet} del MOC3031M) y
+$V_{CE(sat)}=0{,}6\,\mathrm{V}$ (\emph{datasheet} del BC547), resulta $R_2\approx 40\,\Omega$.
+
+\textbf{Resistencia de base $R_7$.} El transistor J2 tiene que conmutar limpiamente entre corte y
+\textbf{saturación}: en corte no debe circular $I_F$ (TRIAC apagado), y en saturación debe
+garantizar los $30\,\mathrm{mA}$ de $I_F$ calculados arriba. La corriente de base necesaria para
+saturar, $I_B$, debe superar $I_F/\beta$ (con $\beta$ la ganancia mínima garantizada del
+transistor), pero sin exceder la corriente máxima que puede entregar el pin digital del
+microcontrolador, $I_{max}$:
+
+\begin{equation}
+I_{max} \;>\; I_B = \frac{3{,}3\,\mathrm{V}-0{,}7\,\mathrm{V}}{R_7} \;>\; \frac{I_F}{\beta}.
+\end{equation}
+
+Para un Arduino Due ($I_{max}$ entre $3$ y $15\,\mathrm{mA}$ por pin digital) y un BC547 con
+$\beta_{min}=193$, la condición $I_F/\beta = 30\,\mathrm{mA}/193 = 0{,}1554\,\mathrm{mA}$ junto
+con $I_B<3\,\mathrm{mA}$ acota
+
+\begin{equation}
+867\,\Omega \;<\; R_7 \;<\; 16\,731\,\Omega,
+\end{equation}
+
+un rango amplio dentro del cual se elige, como es habitual, un valor normalizado ``de compromiso''
+(ni tan bajo que fuerce una saturación excesiva, ni tan alto que arriesgue quedarse cerca del
+límite de $I_B$ mínima).
+\end{ejbox}
+
+\section{CC-CC frente a CA-CA: ¿cuándo se usa cada uno?}
+
+\begin{notabox}[title={Criterio de elección}]
+\begin{itemize}[nosep]
+  \item Si la \textbf{carga es de continua} (una bobina, un motor DC, una batería) y se necesita
+  variar con precisión y rapidez la tensión o corriente aplicada, se emplea un convertidor
+  \textbf{CC-CC}, controlado por PWM a través de dispositivos totalmente controlados (MOSFET,
+  IGBT), como se ha visto en las secciones anteriores.
+  \item Si la \textbf{carga es intrínsecamente de alterna} y se alimenta directamente de la red
+  (un motor de CA, una resistencia calefactora, una lámpara), y lo que se busca es regular la
+  potencia entregada \emph{sin} cambiar su frecuencia, se emplea un convertidor \textbf{CA-CA}
+  directo, controlado por fase o por semiciclos mediante TRIAC/SCR.
+\end{itemize}
+En ambos casos la estrategia de control es, en el fondo, la misma idea --- \textbf{modular
+cuánto tiempo se deja pasar tensión a la carga dentro de un periodo} --- adaptada a dos
+tecnologías de dispositivo distintas: PWM de alta frecuencia con dispositivos totalmente
+controlados en CC-CC, y disparo de fase o de semiciclos sincronizado con la red, con
+dispositivos semicontrolados, en CA-CA.
+\end{notabox}
+
+\section{Disipación térmica}
+
+Todo dispositivo semiconductor conduciendo corriente disipa una cierta potencia en forma de
+calor, que eleva su temperatura de unión ($T_j$) por encima de la temperatura ambiente ($T_a$).
+Si $T_j$ supera el valor máximo admisible (típicamente en torno a $150\,^\circ\mathrm{C}$ en la
+unión semiconductora), el dispositivo se degrada o se destruye; de ahí la necesidad de calcular
+la disipación y, si hace falta, añadir un disipador térmico.
+
+\subsection{Pérdidas de potencia en el dispositivo}
+
+La potencia total disipada en un dispositivo de potencia (tiristor, TRIAC, transistor) a lo
+largo de un periodo de conmutación $T_s$ es
+
+\begin{equation}
+P_T = \frac{1}{T_s}\int_0^{T_s} v(t)\,i(t)\,dt = P_{on} + P_{off} + P_s,
+\end{equation}
+
+suma de tres términos: la potencia disipada mientras el dispositivo está en conducción
+($P_{on}$), la disipada en bloqueo ($P_{off}$, en la práctica despreciable) y la disipada
+durante las propias conmutaciones ($P_s$). Según cómo se modele la caída de tensión en
+conducción $v_{on}(t)$,
+
+\begin{equation}
+P_{on} =
+\begin{cases}
+V_{on}\,I, & \text{si } v_{on}(t)=V_{on} \text{ (caída constante)}, \\
+R_{on}\,I_{rms}^2, & \text{si } v_{on}(t)=R_{on}\,i_{on}(t) \text{ (resistivo)}, \\
+V_{on}\,I + R_{on}\,I_{rms}^2, & \text{si } v_{on}(t)=V_{on}+R_{on}\,i_{on}(t) \text{ (modelo
+combinado)}.
+\end{cases}
+\end{equation}
+
+\begin{notabox}
+En tiristores y TRIAC, la potencia de conmutación $P_s$ es prácticamente \textbf{nula}: el
+apagado ocurre de forma natural cuando la corriente ya ha caído a cero (conmutación
+\emph{natural}, no forzada), de modo que tensión y corriente nunca coinciden simultáneamente en
+un valor alto durante el apagado. Esto contrasta con los dispositivos totalmente controlados
+(MOSFET, IGBT) en conmutación forzada a alta frecuencia, donde $P_s$ sí es relevante y crece con
+la frecuencia de conmutación.
+\end{notabox}
+
+\subsection{Resistencia térmica y analogía eléctrica}
+
+El cálculo térmico se resuelve con la misma herramienta que un circuito eléctrico, gracias a la
+analogía formal entre ambos dominios:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Magnitud térmica & Magnitud eléctrica análoga \\
+\midrule
+Fuente de potencia $P$ & Fuente de corriente $I$ \\
+Temperatura $T$ & Tensión $V$ \\
+Resistencia térmica $R_\theta$ & Resistencia eléctrica $R$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Se define la \textbf{resistencia térmica} entre dos puntos como
+
+\begin{equation}
+R_\theta = \frac{\Delta T}{P} \quad \Big[\frac{^\circ\mathrm{C}}{\mathrm{W}}\Big],
+\end{equation}
+
+de modo que, exactamente igual que en un circuito resistivo recorrido por una corriente $I$, el
+salto de temperatura entre dos puntos es $\Delta T = P\cdot R_\theta$.
+
+\subsection{Cadena térmica y cálculo del disipador}
+
+El calor generado en la unión semiconductora ($T_j$) atraviesa, en serie, varias resistencias
+térmicas hasta llegar al ambiente ($T_a$): la del propio encapsulado (unión-cápsula,
+$R_{\theta jc}$), la de la interfaz entre cápsula y disipador (aislante o pasta térmica,
+$R_{\theta cs}$) y la del disipador al ambiente ($R_{\theta sa}$):
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle, font=\small]
+\draw (0,0) to[R,l=$R_{\theta jc}$] (2,0) to[R,l=$R_{\theta cs}$] (4,0)
+  to[R,l=$R_{\theta sa}$] (6,0);
+\node[left] at (0,0.35) {$T_j$};
+\node at (2,0.35) {$T_c$};
+\node at (4,0.35) {$T_s$};
+\node[right] at (6,0.35) {$T_a$};
+\draw[->,thick] (0,-1.1) -- (0,-0.15) node[midway,left,font=\small]{$P$};
+\draw (0,-1.1) -- (6,-1.1) -- (6,0);
+\end{tikzpicture}
+\end{center}
+
+de modo que
+
+\begin{equation}
+T_j = P\,(R_{\theta jc} + R_{\theta cs} + R_{\theta sa}) + T_a,
+\qquad
+\text{o, sin disipador:}\quad T_j = P\,R_{\theta ja} + T_a .
+\end{equation}
+
+$R_{\theta jc}$ y $R_{\theta ja}$ los proporciona el fabricante del componente; $R_{\theta cs}$
+depende del material de interfaz térmica (\emph{TIM}) empleado; $R_{\theta sa}$ lo proporciona
+el fabricante del disipador (o se estima a partir de su tamaño/geometría).
+
+\begin{ejbox}[title={Dimensionado de un disipador}]
+Un TRIAC en encapsulado TO-220 disipa $P=5\,\mathrm{W}$, con $R_{\theta jc}=2\,^\circ$C/W (dato
+de fabricante) y $R_{\theta cs}\approx 0{,}5\,^\circ$C/W (con pasta térmica). Si el dispositivo
+admite $T_{j,max}=125\,^\circ$C y la temperatura ambiente máxima prevista es
+$T_a=40\,^\circ$C, el margen disponible para $R_{\theta sa}$ es
+
+\begin{equation}
+R_{\theta sa} \le \frac{T_{j,max}-T_a}{P} - R_{\theta jc} - R_{\theta cs}
+= \frac{125-40}{5} - 2 - 0{,}5 = 14{,}5\ ^\circ\text{C/W}.
+\end{equation}
+
+Cualquier disipador con $R_{\theta sa}$ igual o menor que ese valor es válido; disipadores más
+grandes (mayor volumen de aluminio, más aletas) tienen menor $R_{\theta sa}$.
+\end{ejbox}
+
+\subsection{Encapsulados y disipadores: valores típicos}
+
+Como orden de magnitud, algunos encapsulados habituales (radiales, tipo TO-XXX) presentan las
+siguientes resistencias térmicas:
+
+\begin{center}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & TO-3 & TO-218 & TO-220 & TO-225 & TO-247 & TO-264 \\
+\midrule
+$R_{\theta jc}$ [$^\circ$C/W] & 1{,}2 & 0{,}8 & 2 & 5 & 0{,}7 & 0{,}4 \\
+$R_{\theta ja}$ [$^\circ$C/W] & 30 & 30 & 62 & 70 & 30 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Cuanto mayor es el encapsulado (mayor superficie de contacto con el disipador), menor es su
+$R_{\theta jc}$. Los disipadores comerciales, por su parte, evacúan el calor principalmente por
+\textbf{convección} (y, en menor medida, radiación): a mayor superficie aleteada (mayor volumen
+de material), menor $R_{\theta sa}$ --- la elección del disipador es, en esencia, un compromiso
+entre la $R_{\theta sa}$ necesaria, el volumen disponible y el coste.
+
+\section*{Referencias}
+
+Las secciones \emph{Dispositivos semiconductores de potencia}, \emph{Convertidores CA-CA} y
+\emph{Disipación térmica} se han elaborado a partir del material de la asignatura y se han
+complementado con las siguientes fuentes:
+
+\begin{itemize}[nosep]
+  \item All About Circuits, \emph{The TRIAC.}
+  \href{https://www.allaboutcircuits.com/textbook/semiconductors/chpt-7/the-triac/}{allaboutcircuits.com/textbook/semiconductors/chpt-7/the-triac}
+  \item celduc\textregistered\ relais, \emph{Thyristor vs Triac.}
+  \href{https://www.celduc-relais.com/en/thyristor-vs-triac/}{celduc-relais.com/en/thyristor-vs-triac}
+  \item Electrical Concepts, \emph{Integral Cycle Control of AC Voltage Controller.}
+  \href{https://electricalbaba.com/integral-cycle-control-of-ac-voltage-controller/}{electricalbaba.com/integral-cycle-control-of-ac-voltage-controller}
+  \item ELProCus, \emph{AC Power Control -- How to Control Electrical AC Power: Applications.}
+  \href{https://www.elprocus.com/control-ac-power/}{elprocus.com/control-ac-power}
+  \item Ohmframe, \emph{How to Calculate Thermal Resistance: Junction to Ambient.}
+  \href{https://ohmframe.com/blog/how-to-calculate-thermal-resistance-network}{ohmframe.com/blog/how-to-calculate-thermal-resistance-network}
+  \item Infineon, \emph{Application Note AN-1057: Heatsink Characteristics.}
+  \href{https://www.infineon.com/assets/row/public/documents/60/42/an-1057.pdf}{infineon.com/.../an-1057.pdf}
+\end{itemize}

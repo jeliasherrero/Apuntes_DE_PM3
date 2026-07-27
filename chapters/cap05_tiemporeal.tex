@@ -1,0 +1,842 @@
+\chapter{Sistemas de tiempo real y control digital embebido}
+\label{cap:tiemporeal}
+
+\section{El problema del sincronismo}
+
+Al implementar un algoritmo de control en un microcontrolador aparecen tres problemas que la
+teoría de control en tiempo continuo no contempla:
+
+\begin{itemize}
+  \item \textbf{Sincronismo / periodicidad $T_s$}: alguien tiene que marcar el instante exacto
+  en el que se muestrea la entrada y se actúa sobre la salida. La teoría de sistemas y control
+  asume una ley genérica
+
+  \begin{equation}
+  u_k = a_1 e_k + a_2 e_{k-1} + \dots,
+  \end{equation}
+
+  pero no dice \emph{nada} sobre cuándo, en tiempo real, se ejecuta ese cálculo: eso no es
+  posible saberlo únicamente por teoría, depende de la implementación.
+  \item \textbf{Latencia}: el tiempo transcurrido entre la entrada (E) y la salida (S).
+  \item \textbf{Cuantificación}: los posibles niveles de una señal. Conviene recordar que lo
+  que se escribe (un numeral) no es más que una \emph{codificación} de una abstracción (el
+  número); este punto se desarrolla en el \cref{cap:aritmetica}.
+\end{itemize}
+
+\section{Tiempo real como solución al sincronismo}
+
+Un sistema de \textbf{tiempo real} resuelve el problema del sincronismo introduciendo un
+\emph{deadline}: un plazo que debe cumplirse siempre, de forma que no se note la latencia desde
+el punto de vista del sistema controlado. Conviene distinguir el \textbf{tiempo interno} del
+microprocesador (su propio reloj, $T_s$) del \textbf{tiempo externo} del proceso físico
+controlado.
+
+Dentro del tiempo disponible, las tareas se ordenan por \textbf{prioridad}:
+
+\begin{enumerate}[nosep]
+  \item muestreo de entrada y de salida;
+  \item cálculo del regulador (la tarea de control propiamente dicha);
+  \item tareas menos prioritarias (comunicaciones, registro de datos, interfaz de usuario\dots).
+\end{enumerate}
+
+\begin{defbox}[title={\emph{Hard} vs. \emph{soft} real time}]
+En un sistema \textbf{hard real time} el \emph{deadline} es prioritario y síncrono: no se puede
+saltar bajo ninguna circunstancia. En un sistema \textbf{soft real time} se admite incumplir
+el plazo ocasionalmente, a cambio de asumir un cierto coste (degradación de prestaciones).
+\end{defbox}
+
+\section{Dos formas de implementar el bucle de control}
+
+\subsection{Bucle cíclico (\emph{round robin})}
+
+La implementación más simple consiste en un bucle infinito que lee el ADC, calcula la acción
+de control y escribe el DAC, sin parar nunca (\emph{round robin}):
+
+\begin{center}
+\begin{tikzpicture}[block/.style={draw,minimum width=2.6cm,minimum height=0.7cm,font=\small},>=Triangle]
+\node[block] (ini) {INI};
+\node[block, below=0.4cm of ini] (adc) {Leo ADC \quad $t_1$};
+\node[block, below=0.4cm of adc] (calc) {$u_k=y_k$ \quad $t_2$};
+\node[block, below=0.4cm of calc] (dac) {Escribo DAC \quad $t_3$};
+\draw[->] (ini) -- (adc);
+\draw[->] (adc) -- (calc);
+\draw[->] (calc) -- (dac);
+\draw[->] (dac.east) .. controls +(1.4,0) and +(1.4,0) .. (ini.east);
+\end{tikzpicture}
+\end{center}
+
+El problema de este esquema es que \textbf{no se puede fijar ni garantizar} $T_s$, ya que
+depende de la suma de los tiempos de ejecución de cada tarea,
+
+\begin{equation}
+T_s = t_1+t_2+t_3,
+\end{equation}
+
+que en general no es constante (depende de qué ramas de código se ejecuten). Una solución
+habitual es añadir un retardo (\emph{delay}) al final del bucle, de forma que
+
+\begin{equation}
+T_s = t_d + \sum_i t_i,
+\end{equation}
+
+y elegir $t_d \gg \sum_i t_i$ para que las variaciones de $\sum_i t_i$ sean, en proporción,
+poco relevantes. El precio es que el procesador pasa la mayor parte del tiempo sin hacer nada
+útil.
+
+\begin{notabox}
+\textbf{Nunca debe programarse una \emph{blocking task}}: una tarea que pueda quedarse
+bloqueada de forma indefinida (esperando un evento externo, un periférico, etc.) rompe
+cualquier garantía de sincronismo del sistema.
+\end{notabox}
+
+\subsection{Implementación por interrupciones}
+
+La alternativa robusta es disparar el cálculo mediante la \textbf{interrupción de un temporizador
+(timer)}: a través de una petición de interrupción (IRQ), el timer saca al procesador de
+cualquier tarea en la que esté (típicamente, el ``lazo principal'') y lo lleva a la rutina de
+interrupción, lo que equivale a un \textbf{cambio de contexto}. Dentro de la rutina se ejecutan,
+en orden, la lectura del ADC, el cálculo de la ley de control y la escritura del DAC; al
+terminar, se produce la \textbf{restauración de contexto} y el procesador continúa exactamente
+donde estaba.
+
+\begin{center}
+\begin{tikzpicture}[block/.style={draw,minimum width=2.4cm,minimum height=0.7cm,font=\small},>=Triangle]
+\node[block] (ini) {INI};
+\node[block, below=0.5cm of ini] (lazo) {LAZO PRINCIPAL};
+\node[block, right=2.4cm of lazo] (irq) {TIMER IRQ};
+\node[block, below=0.4cm of irq] (adc) {Leo ADC};
+\node[block, below=0.4cm of adc] (calc) {$u_k=y_k$};
+\node[block, below=0.4cm of calc] (dac) {Escribir DAC};
+\draw[->] (ini) -- (lazo);
+\draw[<->, dashed] (lazo) -- node[above,font=\scriptsize]{cambio / restauración} (irq);
+\draw[->] (irq) -- (adc);
+\draw[->] (adc) -- (calc);
+\draw[->] (calc) -- (dac);
+\end{tikzpicture}
+\end{center}
+
+Esta es la forma habitual de garantizar un periodo de muestreo $T_s$ preciso y constante,
+independiente de lo que esté haciendo en cada momento el resto del programa.
+
+\section{Plataforma de referencia: microcontrolador ARM Cortex-M3}
+
+Como plataforma de prácticas se emplea una placa \textbf{Arduino Due}, basada en un
+microcontrolador \textbf{ARM Cortex-M3} (SAM3X8E, a $84\,\mathrm{MHz}$ de reloj de CPU y
+$f_{clk}\simeq 42\,\mathrm{MHz}$ para los temporizadores). El entorno de programación de Arduino
+(basado en el lenguaje \emph{Wiring}, a su vez derivado de \emph{Processing}, de Ben Fry) ofrece
+un conjunto de funciones de alto nivel, fáciles de usar sin entrar en el detalle del procesador.
+
+\subsection{Microcontrolador y placa de desarrollo}
+
+\begin{defbox}[title={Microcontrolador frente a placa de desarrollo}]
+Un \textbf{microcontrolador} (\emph{uC}) es un único circuito integrado que combina un
+microprocesador (CPU) con sus periféricos (memoria, temporizadores, ADC, puertos\ldots); el
+SAM3X8E es un uC de 32 bits. Una \textbf{placa de desarrollo} añade al microcontrolador el
+hardware mínimo imprescindible para poder programarlo y alimentarlo con comodidad (regulador de
+tensión, conector USB, cristal, pines accesibles\ldots); el Arduino Due es la placa de
+desarrollo que integra el SAM3X8E.
+\end{defbox}
+
+En el propio circuito integrado (\emph{die}) del microcontrolador, la CPU ocupa una fracción
+pequeña del área total (por debajo del $10\,\%$): la mayor parte la ocupan la memoria
+\textbf{FLASH} (donde se almacena el programa) y la \textbf{RAM} (donde se ejecuta). Como el
+número de periféricos crece más deprisa que el número de pines disponibles del encapsulado, la
+mayoría de pines están \textbf{multiplexados} (cada pin físico puede cumplir varias funciones
+distintas, seleccionables por software).
+
+\begin{notabox}[title={ARM frente a Intel}]
+ARM emplea una arquitectura \textbf{RISC} (\emph{Reduced Instruction Set Computer}: hardware
+simple, capaz de ejecutar cada instrucción en un único ciclo, a costa de un compilador/software
+más complejo), frente a la arquitectura \textbf{CISC} (\emph{Complex Instruction Set Computer})
+de los procesadores Intel de propósito general. La sencillez del hardware RISC se traduce en un
+consumo mucho menor, la razón por la que ARM domina en dispositivos móviles y en sistemas
+embebidos. El propio \textbf{NVIC} (controlador de interrupciones, más adelante en este
+capítulo) es una de las piezas propias de la familia de procesadores ARM Cortex-M.
+\end{notabox}
+
+\subsection{Bloques del lazo de control en el Arduino Due}
+
+El siguiente esquema sitúa el microcontrolador dentro de un lazo de control completo (aquí, el
+ejemplo del levitador de \cref{cap:modelado}, con el sensor Hall y un convertidor CC-CC como
+etapa de potencia): dentro del propio chip conviven un dominio \textbf{software} (el cálculo del
+regulador, y el dato $y_k$ ya digitalizado) y un dominio \textbf{hardware} (los periféricos PWM
+y ADC), y ambos son distintos del resto de la electrónica de potencia y del sensor, que quedan
+fuera del microcontrolador:
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, thick, minimum width=2cm, minimum height=0.9cm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=0.5cm, font=\small},
+  >=Triangle]
+\node[sum] (sum) at (0,2.4) {};
+\node[block] (reg) at (1.8,2.4) {Reg};
+\node[block] (pwm) at (4.6,2.4) {PWM};
+\node[block] (conv) at (7.6,2.4) {Convertidor\\CC-CC};
+\node[block] (planta) at (10.7,2.4) {Planta};
+
+\node[block] (adc) at (4.6,0) {ADC};
+\node[block] (acond) at (7.6,0) {Acondic.};
+\node[block] (hall) at (10.7,0) {Sensor\\Hall};
+
+\draw[dashed,thick,blue!55!black] (3.2,3.2) -- (3.2,-0.9);
+\draw[dashed,thick,blue!55!black] (6.05,3.2) -- (6.05,-0.9);
+
+\draw[->] ($(sum)+(-1.3,0)$) -- node[above,font=\small]{ref} (sum);
+\draw[->] (sum) -- node[above,font=\small]{$e_k$} (reg);
+\draw[->] (reg) -- node[above,font=\small,fill=white,inner sep=1pt] {$u_k$} (pwm);
+\draw[->] (pwm) -- node[above,font=\small,fill=white,inner sep=1pt] {$D$} (conv);
+\draw[->] (conv) -- node[above,font=\small]{$\overline{V}_{RL}$} (planta);
+\draw[->] (planta) -- ++(1.3,0) node[right,font=\small]{$z$};
+
+\draw[->] (planta.south) -- (hall.north);
+\draw[->] (hall) -- node[above,font=\small]{$V_H$} (acond);
+\draw[->] (acond) -- node[above,font=\small,fill=white,inner sep=1pt] {$V_{ADC}$} (adc);
+\draw[->] (adc.west) -| node[pos=0.32,left,font=\small]{$y_k$} (sum.south);
+
+\node[font=\scriptsize,align=center,text width=2.8cm] at (0.9,-1.3) {Microcontrolador\\(software)};
+\node[font=\scriptsize,align=center,text width=2.8cm] at (4.6,-1.3) {Microcontrolador\\(hardware)};
+\end{tikzpicture}
+\caption{Los dos bloques resaltados (regulador y $y_k$, en software; PWM y ADC, en hardware)
+están dentro del mismo chip; el convertidor CC-CC, la planta y el sensor son electrónica externa
+al microcontrolador.}
+\label{fig:bloques-uc}
+\end{figure}
+
+Un programa Arduino se estructura en dos funciones: \texttt{setup()} (inicialización, se
+ejecuta una vez) y \texttt{loop()} (se recorre sin parar, o bien queda vacía si todo el trabajo
+se hace por interrupciones); a estas se añaden las rutinas de servicio de interrupción
+(\texttt{xxx\_handler()}), que se ejecutan automáticamente cuando ocurre el evento
+correspondiente, interrumpiendo momentáneamente el \texttt{loop()}.
+
+De los múltiples periféricos del Cortex-M3 (PMC, RTC, PIOx, memoria, USARTs, ADC, DAC, CAN,
+temporizadores de alta velocidad\dots) se emplean fundamentalmente:
+
+\begin{itemize}[nosep]
+  \item el \textbf{puerto serie}, para depuración (\emph{debug});
+  \item \textbf{pines de salida digital};
+  \item el \textbf{ADC} (10 bits de resolución, 12 canales), que proporciona $y_k$;
+  \item los \textbf{timers} (9 canales de 32 bits), para la gestión de tareas y la generación de
+  PWM ($u_k$);
+  \item el \textbf{controlador de interrupciones} (NVIC, \emph{Nested Vectored Interrupt
+  Controller});
+  \item el \textbf{DAC} (10 bits, 2 canales).
+\end{itemize}
+
+\subsection{Acceso a los periféricos: funciones de Arduino frente a registros}
+
+El SDK de Arduino ofrece funciones de alto nivel que evitan tener que conocer el detalle de cada
+periférico:
+
+\begin{center}
+\begin{tabular}{@{}lp{7cm}@{}}
+\toprule
+Función & Efecto \\
+\midrule
+\texttt{pinMode(pin, modo)} & configura el pin (\texttt{INPUT}, \texttt{OUTPUT},
+\texttt{INPUT\_PULLUP}) \\
+\texttt{digitalWrite(pin, valor)} & escribe un pin digital (\texttt{HIGH}, \texttt{LOW}) \\
+\texttt{digitalRead(pin)} & lee un pin digital (devuelve \texttt{HIGH}/\texttt{LOW}) \\
+\texttt{analogWrite(pin, valor)} & escribe un valor analógico ($0\ldots2^m-1$) \\
+\texttt{analogRead(pin)} & lee un valor analógico ($0\ldots2^n-1$) \\
+\texttt{analogReadResolution(bits)} & fija $n$ (bits de \texttt{analogRead}) \\
+\texttt{analogWriteResolution(bits)} & fija $m$ (bits de \texttt{analogWrite}) \\
+\texttt{delay(ms)} & espera bloqueante, en milisegundos \\
+\texttt{delayMicroseconds(us)} & espera bloqueante, en microsegundos \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Estas funciones son cómodas, pero internamente acaban escribiendo unos pocos bits dentro de
+\textbf{registros} del periférico correspondiente: nada impide acceder a esos registros
+\textbf{directamente}. Por ejemplo, para el puerto C del SAM3X8E:
+
+\begin{itemize}[nosep]
+  \item \texttt{PIOC->PIO\_PDSR}: registro de \textbf{lectura} del estado de las entradas;
+  \item \texttt{PIOC->PIO\_SODR} / \texttt{PIOC->PIO\_CODR}: escritura a \textbf{alto} / \textbf{bajo};
+  \item \texttt{PIOC->PIO\_PER}: habilitación de pines;
+  \item \texttt{PIOC->PIO\_OER} / \texttt{PIOC->PIO\_ODR}: habilitación como salida / entrada;
+  \item \texttt{PIOC->PIO\_PUER}: habilitación de resistencia de \emph{pull-up}.
+\end{itemize}
+
+Cada registro es una palabra de 32 bits en la que cada bit corresponde a un pin del puerto; se
+manipulan con las operaciones a nivel de bit habituales:
+
+\begin{lstlisting}[style=cppstyle, caption={Manipulación a nivel de bit de un registro de
+E/S.}, label={lst:registros-bits}]
+PIOC->PIO_PER  |=  (1 << 26);   // OR: pone a 1 el bit 26 (el resto no cambia)
+PIOC->PIO_PER  &= ~(1 << 26);   // AND con el negado: pone a 0 el bit 26
+bool pin8_state = (PIOC->PIO_PDSR & (1 << 22)) == 0;  // AND: lee el bit 22 (pin 8)
+\end{lstlisting}
+
+\begin{notabox}[title={¿Cuándo merece la pena bajar a registros?}]
+Trabajar a nivel de registro es más rápido (un \texttt{digitalWrite} tarda del orden de
+$2{,}24\,\mu\mathrm{s}$, frente a unos $23\,\mathrm{ns}$ escribiendo el registro directamente:
+casi dos órdenes de magnitud), reduce el tamaño del programa en FLASH y da control total sobre
+el hardware --- a cambio de perder la comodidad y la portabilidad del SDK. Tiene sentido en
+proyectos de \textbf{tiempo real estricto}, en desarrollo profesional de producto, o cuando la
+API de alto nivel sencillamente no ofrece la funcionalidad necesaria (como ocurre con la
+configuración fina de los timers de la siguiente sección).
+\end{notabox}
+
+\section{Generación de PWM mediante temporizador}
+
+\subsection{Timers: un contador con dos modos de trabajo}
+
+Un \textbf{timer} es, en esencia, un \textbf{contador} de 32 bits; el Arduino Due dispone de
+9 canales. Cada canal puede trabajar en dos modos:
+
+\begin{itemize}[nosep]
+  \item \textbf{modo captura}: mide magnitudes temporales de una señal de entrada (frecuencia,
+  conteo de eventos\ldots);
+  \item \textbf{modo \emph{waveform}}: genera señales de salida (pulsos, PWM\ldots) --- es el
+  modo que interesa para gobernar la etapa de potencia.
+\end{itemize}
+
+En modo \emph{waveform}, el contador se incrementa con periodo $t_{clk}=1/f_{clk}$ hasta
+alcanzar un valor de recarga $RC$, momento en el que se reinicia (diente de sierra). El periodo
+resultante es
+
+\begin{equation}
+T_{TIMER} = \frac{1}{f_{TIMER}} = RC \cdot t_{clk} = \frac{RC}{f_{clk}},
+\qquad f_{clk} = \frac{\mathtt{VARIANT\_MCK}}{2} \simeq 42\,\mathrm{MHz}.
+\end{equation}
+
+La función de \textbf{comparación de salida} (\emph{output compare}) genera un flanco cada vez
+que el contador pasa por un valor de referencia programable, $RA$ (o $RB$):
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=9cm,height=3.6cm,xtick=\empty,ytick=\empty,axis lines=left,
+  xlabel={$t$}, ylabel={cuenta}]
+\addplot[thick,domain=0:1,samples=2] {x};
+\addplot[thick,domain=1:1.001,samples=2] {(x-1)*1000};
+\addplot[thick,domain=1:2,samples=2] {x-1};
+\addplot[thick,domain=2:2.001,samples=2] {(x-2)*1000};
+\addplot[thick,domain=2:2.8,samples=2] {x-2};
+\draw[dashed] (axis cs:0,0.55) -- (axis cs:2.8,0.55) node[right,font=\scriptsize]{$RA$};
+\draw[dashed] (axis cs:0,1) -- (axis cs:2.8,1) node[right,font=\scriptsize]{$RC$};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+El instante en que la cuenta cruza $RA$ marca el flanco de bajada del PWM, de modo que
+
+\begin{equation}
+t_{on} = T_s\cdot\frac{RA}{RC}
+\qquad\Longrightarrow\qquad
+d = \frac{t_{on}}{T_s} = \frac{RA}{RC}.
+\end{equation}
+
+Es decir: \textbf{$RA$ ajusta el ciclo de servicio $d$}, mientras que \textbf{$RC$ ajusta la
+frecuencia} de la PWM. El procedimiento de diseño es, por tanto: (1) fijar $RC$ a partir de la
+frecuencia deseada $f_{TIMER}$; (2) fijar $RA$ a partir del ciclo de servicio deseado $d$.
+
+\subsection{Arranque de un timer}
+
+Para arrancar un canal de timer hacen falta cuatro datos: el propio contador (\texttt{TCx}), el
+canal dentro de ese contador, la petición de interrupción asociada (\texttt{TCx\_IRQn}) y la
+frecuencia deseada. El Cortex-M3 numera los 9 canales combinando 3 contadores principales
+(\texttt{TC0}, \texttt{TC1}, \texttt{TC2}) con 3 subcanales cada uno; el Arduino Due solo saca a
+pines externos algunos de ellos:
+
+\begin{center}
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Canal & Timer & Subcanal & IRQ & Pines Due (TIOAx, TIOBx) & Rutina IRQ \\
+\midrule
+0 & TC0 & 0 & TC0\_IRQn & 2, 13 & \texttt{TC0\_Handler()} \\
+1 & TC0 & 1 & TC1\_IRQn & 60, 61 & \texttt{TC1\_Handler()} \\
+2 & TC0 & 2 & TC2\_IRQn & 58, --- & \texttt{TC2\_Handler()} \\
+3 & TC1 & 0 & TC3\_IRQn & --- & \texttt{TC3\_Handler()} \\
+4 & TC1 & 1 & TC4\_IRQn & --- & \texttt{TC4\_Handler()} \\
+5 & TC1 & 2 & TC5\_IRQn & --- & \texttt{TC5\_Handler()} \\
+6 & TC2 & 0 & TC6\_IRQn & 4, 5 & \texttt{TC6\_Handler()} \\
+7 & TC2 & 1 & TC7\_IRQn & 3, 10 & \texttt{TC7\_Handler()} \\
+8 & TC2 & 2 & TC8\_IRQn & 11, 12 & \texttt{TC8\_Handler()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La configuración detallada de cada canal (modo \emph{waveform}, qué hacer con $TIOA$/$TIOB$ al
+alcanzar $RA$, $RB$ o $RC$\ldots) se hace con \texttt{TC\_Configure()}, y no está cubierta por el
+SDK de Arduino: hay que acceder directamente a los registros del ASF (\emph{Atmel Software
+Framework}) del fabricante del SAM3X. Para simplificarlo, se entrega ya escrita la función
+\texttt{startTimer}:
+
+\begin{lstlisting}[style=cppstyle, caption={Función de arranque de un timer en modo
+\emph{waveform} (proporcionada por los profesores).}, label={lst:starttimer}]
+// se llama una vez, en el setup()
+void startTimer(Tc *tc, uint32_t channel, IRQn_Type irq, uint32_t frequency) {
+    pmc_set_writeprotect(false);
+    pmc_enable_periph_clk(ID_TC7);   // habilita el reloj del periferico (aqui, TC7)
+    pmc_enable_periph_clk(ID_TC4);   // (y aqui, TC4)
+
+    TC_Configure(tc, channel, TC_CMR_WAVE | TC_CMR_WAVSEL_UP_RC |
+        TC_CMR_TCCLKS_TIMER_CLOCK1 |  // preescaler /2 del reloj principal (VARIANT_MCK)
+        TC_CMR_ACPA_CLEAR |  // al alcanzar RA, TIOA a 0
+        TC_CMR_BCPB_SET   |  // al alcanzar RB, TIOB a 1
+        TC_CMR_ACPC_SET   |  // al alcanzar RC, el timer se reinicia y TIOA a 1
+        TC_CMR_BCPC_CLEAR |  // al alcanzar RC, el timer se reinicia y TIOB a 0
+        TC_CMR_EEVT_XC0);    // libera TIOB como salida
+
+    uint32_t RC = VARIANT_MCK / 2 / frequency;
+    TC_SetRA(tc, channel, round(RC / 2));  // RA: duty inicial 0,5
+    TC_SetRB(tc, channel, round(RC / 2));
+    TC_SetRC(tc, channel, RC);             // RC: fija la frecuencia
+    TC_Start(tc, channel);
+
+    tc->TC_CHANNEL[channel].TC_IER = TC_IER_CPBS;  // habilita la interrupcion por RC
+    tc->TC_CHANNEL[channel].TC_IDR = ~TC_IER_CPBS;
+    NVIC_EnableIRQ(irq);
+}
+\end{lstlisting}
+
+Con $\mathtt{VARIANT\_MCK}=84\,\mathrm{MHz}$, para una frecuencia de PWM de $10\,\mathrm{kHz}$
+resulta $RC=4200$ y $RA=RB=2100$ (duty inicial del $50\,\%$). Una vez arrancado el timer, la
+frecuencia ($RC$) ya no se toca; el único registro que cambia en marcha es $RA$, mediante
+\texttt{TC\_SetRA(tc, channel, valor)}, con \texttt{valor}$\,\in[0,RC]$.
+
+\subsection{PWM y ejecución multitarea: qué hacer dentro de la interrupción}
+
+La pieza clave para que el PWM y el resto de tareas convivan sin interferirse es \textbf{qué se
+ejecuta dentro de la interrupción periódica} del timer (\texttt{TCx\_Handler}) y qué se deja
+para el resto del programa:
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[>=Triangle,font=\small]
+\def\yA{6.2}
+\def\yB{3.6}
+\def\yC{1.0}
+\def\hRC{1.6}
+\def\hRA{1.0}
+\def\hStep{0.9}
+\def\xend{7.6}
+
+% fila 1: cuenta del timer (RA, RC)
+\draw[->] (0,\yA) -- (\xend,\yA);
+\draw[->] (0,\yA) -- (0,{\yA+2.0});
+\node[rotate=90,font=\scriptsize] at (-0.55,{\yA+1.0}) {$RA,RC$};
+\draw[thick] (0,\yA) -- (2.4,{\yA+\hRC}) -- (2.4,\yA);
+\draw[thick] (2.4,\yA) -- (4.8,{\yA+\hRC}) -- (4.8,\yA);
+\draw[thick] (4.8,\yA) -- (7.2,{\yA+\hRC}) -- (7.2,\yA);
+\draw[thick] (7.2,\yA) -- (7.6,{\yA+0.4*\hRC/2.4});
+\draw[dashed] (0,{\yA+\hRA}) -- (\xend,{\yA+\hRA}) node[right,font=\scriptsize]{$RA$};
+\draw[dashed] (0,{\yA+\hRC}) -- (\xend,{\yA+\hRC}) node[right,font=\scriptsize]{$RC$};
+
+% fila 2: salida TIOAx
+\draw[->] (0,\yB) -- (\xend,\yB);
+\draw[->] (0,\yB) -- (0,{\yB+1.2});
+\node[rotate=90,font=\scriptsize] at (-0.55,{\yB+0.5}) {$TIOAx$};
+\draw[thick] (0,{\yB+\hStep}) -- (1.3,{\yB+\hStep}) -- (1.3,\yB) -- (2.4,\yB);
+\draw[thick] (2.4,\yB) -- (2.4,{\yB+\hStep}) -- (3.7,{\yB+\hStep}) -- (3.7,\yB) -- (4.8,\yB);
+\draw[thick] (4.8,\yB) -- (4.8,{\yB+\hStep}) -- (6.1,{\yB+\hStep}) -- (6.1,\yB) -- (7.6,\yB);
+\draw[thick] (0,\yB) -- (0,{\yB+\hStep});
+\node[font=\scriptsize] at (6.6,{\yB+\hStep+0.3}) {$1\to3{,}3\mathrm V$};
+
+% fila 3: interrupción del timer
+\draw[->] (0,\yC) -- (\xend,\yC) node[right,font=\scriptsize]{$t$};
+\draw[->] (0,\yC) -- (0,{\yC+1.3});
+\node[rotate=90,font=\scriptsize] at (-0.55,{\yC+0.5}) {IRQ};
+\draw[red,line width=3pt] (0,\yC) -- (0.25,\yC);
+\draw[red,line width=3pt] (2.4,\yC) -- (2.65,\yC);
+\draw[red,line width=3pt] (4.8,\yC) -- (5.05,\yC);
+\node[font=\scriptsize] at (1.3,{\yC+0.4}) {$t_{IRQ}$};
+\node[font=\scriptsize,align=left] (wrq) at (6.0,{\yC+1.0}) {Escribir $u_k$ (nuevo $RA$)};
+\draw[->,thin] (wrq.south) .. controls +(-0.3,-0.3) .. (4.95,{\yC+0.1});
+\node[font=\scriptsize] (other) at (6.0,{\yC+0.45}) {Otras tareas};
+\draw[->,thin] (other.south) .. controls +(-0.2,-0.2) .. (5.6,{\yC+0.05});
+\draw[<->] (0.15,{\yC-0.55}) -- (2.55,{\yC-0.55}) node[midway,below,font=\scriptsize]{$t_{MAIN}$};
+\end{tikzpicture}
+\caption{Al inicio de cada ciclo de PWM se lanza \texttt{TCx\_Handler}, de duración muy breve
+($t_{IRQ}$): ahí, y solo ahí, se actualiza $RA$ (el nuevo $u_k$). El resto del periodo
+($t_{MAIN}$) queda libre para el bucle principal y el resto de tareas.}
+\label{fig:pwm-irq}
+\end{figure}
+
+\begin{notabox}[title={Reglas de diseño del PWM}]
+\begin{itemize}[nosep]
+  \item $RC$ se fija \textbf{una sola vez}, en el \texttt{setup()}: la frecuencia de PWM no
+  cambia en marcha.
+  \item $RA$ arranca con un valor correspondiente a $d=0{,}5$ (acción de control nula, $u_k=0$).
+  \item La actualización de $RA$ se hace \textbf{únicamente} dentro de \texttt{TCx\_Handler}, que
+  se ejecuta una vez por ciclo de PWM: \textbf{nada relacionado con el PWM va en el
+  \texttt{loop()}}.
+  \item El resto de la etapa de potencia suele necesitar una señal de \textbf{activación} (EN)
+  adicional, gobernada por un pin digital ordinario.
+\end{itemize}
+Esta separación --- interrupción breve que solo actualiza un registro, resto del trabajo fuera
+--- es exactamente la disciplina de \emph{no bloquear} ya introducida al hablar del bucle por
+interrupciones: es lo que permite que $RA$ (la tarea de mayor prioridad, por tener el periodo
+más corto) conviva sin conflicto con el resto de tareas del sistema, tal como se formaliza en la
+siguiente sección.
+\end{notabox}
+
+\section{Planificación de tareas y carga del procesador}
+
+Cuando conviven varias tareas periódicas $T_1,\dots,T_n$, cada una caracterizada por su
+duración $t_i$ y su periodo $T_i$, se define la \textbf{carga del procesador} como
+
+\begin{equation}
+CP = \sum_i \frac{t_i}{T_i}.
+\end{equation}
+
+Como regla práctica de diseño se exige $CP < 0{,}8$: si la carga se acerca a 1 (procesador
+saturado todo el tiempo), cualquier margen frente a variaciones de tiempo de ejecución
+desaparece y el sistema deja de ser fiable.
+
+\subsection{Modelo simple de tareas}
+
+El análisis clásico de planificación de tareas periódicas se apoya en un modelo simplificado,
+con las siguientes hipótesis:
+
+\begin{itemize}[nosep]
+  \item el conjunto de tareas es \textbf{estático}: no se crean ni destruyen tareas en tiempo
+  de ejecución;
+  \item todas las tareas son \textbf{periódicas};
+  \item las tareas son \textbf{independientes} entre sí (no existen recursos compartidos que
+  obliguen a una tarea a esperar a otra);
+  \item las operaciones del núcleo del sistema (cambios de contexto, etc.) se consideran
+  \textbf{instantáneas};
+  \item se conoce, para cada tarea $i$, su \textbf{tiempo de cómputo máximo} $t_i$.
+\end{itemize}
+
+\subsection{Asignación de prioridades}
+
+Dentro de este modelo caben, básicamente, dos estrategias para asignar la prioridad de cada
+tarea:
+
+\begin{itemize}[nosep]
+  \item \textbf{prioridad basada en la importancia}: el diseñador asigna manualmente la
+  prioridad según el criterio que considere relevante para la aplicación;
+  \item \textbf{prioridades monótonas en frecuencia} (\emph{rate monotonic}): a menor periodo
+  $T_i$, mayor prioridad.
+\end{itemize}
+
+La prioridad por importancia puede llevar a incumplir plazos incluso con una carga de
+procesador moderada. Considérese, por ejemplo, dos tareas $T_1$ ($t_1=10$, $T_1=50$) y $T_2$
+($t_2=2$, $T_2=10$), con $CP=0{,}4<0{,}8$: si a $T_1$ se le da mayor prioridad que a $T_2$ y
+ambas se activan a la vez, $T_2$ debe esperar a que termine $T_1$ y su tiempo de respuesta
+($10+2=12$) supera su propio periodo ($T_2=10$): \textbf{$T_2$ pierde su plazo}, a pesar de que
+la carga total del procesador es baja.
+
+\begin{resultbox}[Prioridades monótonas en frecuencia]
+Para el modelo simple de tareas, la asignación de prioridades monótona en frecuencia
+(\emph{rate monotonic}) es \textbf{óptima}: si existe alguna asignación fija de prioridades
+capaz de cumplir todos los plazos, la asignación monótona en frecuencia también los cumple.
+\end{resultbox}
+
+\subsection{Condición de garantía: teorema de Liu y Layland}
+
+El teorema de Liu y Layland proporciona una condición \textbf{suficiente} (pero no necesaria)
+para garantizar el cumplimiento de plazos con prioridades monótonas en frecuencia, en función
+únicamente de la carga del procesador y del número de tareas $n$:
+
+\begin{equation}
+CP = \sum_{i=1}^{n}\frac{t_i}{T_i} \le n\left(2^{1/n}-1\right) = CP_0(n).
+\end{equation}
+
+$CP_0(n)$ es la utilización mínima garantizada para $n$ tareas: $CP_0(1)=1$,
+$CP_0(2)=0{,}828$, $CP_0(3)=0{,}779$, $CP_0(4)=0{,}757$, y
+
+\begin{equation}
+\lim_{n\to\infty} CP_0(n) = \ln 2 \approx 0{,}693.
+\end{equation}
+
+Si $CP$ supera $CP_0(n)$ no puede concluirse que las tareas vayan a incumplir sus plazos:
+simplemente el test deja de ser concluyente, y hay que recurrir al análisis exacto de tiempos
+de respuesta (más adelante en esta sección).
+
+\subsection{Instante crítico e hiperperiodo}
+
+Para comprobar con total seguridad que un conjunto de tareas periódicas cumple todos sus
+plazos bastaría con trazar el cronograma durante un \textbf{hiperperiodo} completo (el
+intervalo de tiempo tras el cual el patrón de activaciones de todas las tareas se repite). En
+la práctica esto no es necesario: existe un \textbf{instante crítico} —aquel en el que todas
+las tareas se activan simultáneamente— en el que el tiempo de respuesta de cada tarea se
+\textbf{maximiza}. Basta, por tanto, con analizar ese instante.
+
+\subsection{Interferencia máxima y tiempo de respuesta}
+
+Sea $hp(i)$ el conjunto de tareas con prioridad superior a la tarea $i$. La interferencia que
+una tarea $j\in hp(i)$ puede introducir sobre $i$, y la interferencia total sufrida por $i$,
+valen
+
+\begin{equation}
+I_i^j = \left\lceil \frac{R_i}{T_j} \right\rceil t_j,
+\qquad
+I_i = \sum_{j\in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil t_j,
+\label{eq:interferencia}
+\end{equation}
+
+de modo que el tiempo de respuesta de la tarea $i$ es
+
+\begin{equation}
+R_i = t_i + \sum_{j\in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil t_j.
+\end{equation}
+
+Esta ecuación no es lineal ni continua (aparece $R_i$ dentro de un techo), por lo que no admite
+solución analítica: se resuelve de forma \textbf{iterativa}, partiendo de $R_i^0=t_i$,
+
+\begin{equation}
+R_i^{n+1} = t_i + \sum_{j\in hp(i)} \left\lceil \frac{R_i^{n}}{T_j} \right\rceil t_j,
+\end{equation}
+
+hasta que $R_i^{n+1}=R_i^n$ (converge) o bien $R_i^{n+1}>T_i$ (la tarea pierde su plazo). El
+test $R_i\le T_i$ es, a diferencia del de Liu y Layland, una condición \textbf{necesaria y
+suficiente}: si se cumple, la tarea $i$ cumplirá siempre su plazo; si no, lo incumplirá.
+
+\begin{ejbox}[title={Análisis de tiempos de respuesta}]
+Tres tareas $T_1$ ($t_1=7,T_1=20$), $T_2$ ($t_2=3,T_2=20$) y $T_3$ ($t_3=3,T_3=10$), con
+prioridad asignada de forma monótona en frecuencia: $T_3$ (mayor prioridad, menor periodo),
+después $T_2$ y por último $T_1$. Las tres se activan a la vez en el instante crítico; el
+cronograma resultante, con los tres tiempos de respuesta marcados encima, es
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle]
+\draw[->] (0,0) -- (8.3,0) node[right,font=\small]{$t$};
+\foreach \x/\lbl in {0/0,1.6/4,3.2/8,4.8/12,6.4/16,8/20}
+  \draw (\x,0.05) -- (\x,-0.05) node[below,font=\scriptsize]{\lbl};
+
+\draw[fill=black!70] (0,0.15)   rectangle (1.2,0.65) node[midway,font=\scriptsize,white]{$T_3$};
+\draw[fill=black!30] (1.2,0.15) rectangle (2.4,0.65) node[midway,font=\scriptsize]{$T_2$};
+\draw[fill=white]    (2.4,0.15) rectangle (4.0,0.65) node[midway,font=\scriptsize]{$T_1$};
+\draw[fill=black!70] (4.0,0.15) rectangle (5.2,0.65) node[midway,font=\scriptsize,white]{$T_3$};
+\draw[fill=white]    (5.2,0.15) rectangle (6.4,0.65) node[midway,font=\scriptsize]{$T_1$};
+
+\draw[->,thick] (0,1.05) -- (0,0.7);
+\node[font=\scriptsize] at (0.85,1.15) {$T_1,T_2,T_3$};
+\draw[->,thick] (4.0,1.05) -- (4.0,0.7);
+\node[font=\scriptsize] at (4.0,1.2) {$T_3$};
+
+\draw (0,1.4) -- (0,1.5)   (1.2,1.4) -- (1.2,1.5) (0,1.45) -- (1.2,1.45);
+\node[font=\scriptsize] at (0.6,1.6) {$R_3=3$};
+\draw (0,1.7) -- (0,1.8)   (2.4,1.7) -- (2.4,1.8) (0,1.75) -- (2.4,1.75);
+\node[font=\scriptsize] at (1.2,1.9) {$R_2=6$};
+\draw (0,2.0) -- (0,2.1)   (6.4,2.0) -- (6.4,2.1) (0,2.05) -- (6.4,2.05);
+\node[font=\scriptsize] at (3.2,2.2) {$R_1=16$};
+\end{tikzpicture}
+\end{center}
+
+Cada corchete es, literalmente, el instante en el que esa tarea termina. $T_3$ tiene la
+prioridad más alta y no espera a nadie: termina en cuanto ejecuta su propio $t_3$, así que
+$R_3=3$. $T_2$ solo pierde el tiempo que $T_3$ ya ha consumido delante de ella, y su ventana
+se estira hasta $R_2=6$. $T_1$ es la que peor lo tiene: mientras ejecuta, $T_3$ vuelve a
+activarse en $t=10$ (su periodo) y la interrumpe una segunda vez, de modo que su ventana se
+alarga hasta $R_1=16$ --- exactamente $7$ (su propio $t_1$) $+\,6$ (dos activaciones de $T_3$)
+$+\,3$ (una activación de $T_2$), que es justo lo que calcula el sumatorio de la ecuación
+anterior.
+
+Formalmente, este resultado se obtiene iterando esa misma expresión. Para $T_2$
+($hp(2)=\{3\}$):
+\begin{equation}
+R_2^0 = t_2+t_3 = 6,
+\qquad
+R_2^1 = t_2 + \left\lceil\frac{R_2^0}{T_3}\right\rceil t_3 = 3 + 1\cdot 3 = 6 = R_2^0,
+\end{equation}
+converge en $R_2=6\le T_2=20$. Para $T_1$ ($hp(1)=\{2,3\}$), partiendo de
+$R_1^0=t_1+t_2+t_3=13$, se llega tras iterar a $R_1=16\le T_1=20$: las tres tareas cumplen sus
+plazos.
+\end{ejbox}
+
+\begin{notabox}[title={Gestión de conflictos entre tareas}]
+Cuando dos peticiones de interrupción llegan próximas en el tiempo, no se puede garantizar el
+sincronismo estricto de la de menor prioridad. Existen dos estrategias:
+\begin{itemize}[nosep]
+  \item \textbf{anidamiento} (\emph{nesting}): si la tarea entrante tiene mayor prioridad,
+  interrumpe a la que se está ejecutando, que se retoma después;
+  \item \textbf{diferir} (\emph{tail chaining}): si dos interrupciones llegan casi a la vez, se
+  ejecutan una a continuación de otra sin restaurar el contexto intermedio, ahorrando la
+  sobrecarga de una restauración innecesaria --- pero sin garantizar el sincronismo exacto de la
+  segunda.
+\end{itemize}
+La decisión concreta depende de la implementación del microcontrolador en cuestión. Cuando
+conviven muchas tareas con requisitos de tiempo muy distintos, es habitual estructurarlas en
+\textbf{varios niveles de prioridad} (por ejemplo, un timer rápido para el PWM y otro más lento
+para el cálculo del regulador), en lugar de un único nivel: se reduce la carga computacional al
+usar distintas tasas de refresco, a costa de tener que establecer explícitamente la jerarquía
+entre ellas. Este es el esquema más habitual en control avanzado y en los sistemas operativos de
+tiempo real.
+\end{notabox}
+
+\subsection{El controlador de interrupciones (NVIC)}
+
+En el Cortex-M3, la gestión hardware de prioridades corre a cargo del \textbf{NVIC}
+(\emph{Nested Vectored Interrupt Controller}), que admite hasta 30 fuentes de interrupción con
+16 niveles de prioridad programables (de 0 a 15); \textbf{cuanto menor es el valor numérico,
+mayor es la prioridad}. Cuando llega una petición de interrupción, la CPU deshabilita
+automáticamente las interrupciones de ese nivel de prioridad, guarda el contexto, ejecuta la
+rutina de servicio (\emph{ISR}) y, al terminar, restaura el contexto y rehabilita las
+interrupciones.
+
+La configuración básica se realiza con dos funciones:
+
+\begin{itemize}[nosep]
+  \item \texttt{NVIC\_EnableIRQ(IRQn\_Type irq)}: habilita una fuente de interrupción concreta;
+  \item \texttt{NVIC\_SetPriority(IRQn\_Type irq, uint32\_t priority)}: fija su nivel de
+  prioridad (0 = máxima).
+\end{itemize}
+
+Por ejemplo, para habilitar y dar la máxima prioridad al timer que gobierna la tarea de
+control:
+
+\begin{center}
+\texttt{NVIC\_EnableIRQ(TC8\_IRQn);} \\
+\texttt{NVIC\_SetPriority(TC8\_IRQn, 0);}
+\end{center}
+
+\subsection{Caso concreto: PWM y regulador como tareas del Arduino Due}
+
+Todo lo anterior deja de ser teoría abstracta en cuanto se aplica a los propios canales de timer
+de la \cref{fig:pwm-irq}: cada canal (\texttt{TC0\_Handler}\ldots\texttt{TC8\_Handler}) es, en la
+práctica, una \textbf{tarea periódica} independiente, con su propio periodo $T_i$ y su propia
+prioridad NVIC. Un diseño típico usa (al menos) dos:
+
+\begin{itemize}[nosep]
+  \item la \textbf{generación de PWM} (por ejemplo, en \texttt{TC7}), con el periodo más corto
+  ($T_{PWM}$, del orden de $100\,\mu\mathrm{s}$ para $10\,\mathrm{kHz}$) y, por tanto,
+  \textbf{la mayor prioridad} según el criterio monótono en frecuencia;
+  \item el \textbf{cálculo del regulador} (por ejemplo, en \texttt{TC4}), con un periodo de
+  muestreo $T_s$ más largo (fijado por la dinámica de la planta) y menor prioridad.
+\end{itemize}
+
+Que la tarea de PWM tenga prioridad más alta \textbf{no} significa que le esté permitido
+consumir más tiempo de CPU: al contrario, precisamente porque puede interrumpir a las demás
+(\cref{fig:pwm-irq}), su tiempo de cómputo $t_{IRQ}$ debe mantenerse mínimo (solo la
+actualización de $RA$), para no acumular interferencia sobre el resto de tareas ---la misma
+cantidad $I_i^j$ de la \cref{eq:interferencia}--- y no poner en riesgo su tiempo de respuesta. La disciplina de \emph{no bloquear} y de dejar el \texttt{loop()}
+libre para las tareas de baja prioridad es, así, la traducción práctica de las hipótesis del
+modelo de planificación (tareas independientes, tiempos de cómputo acotados y conocidos) al
+código real que se ejecuta en la placa.
+
+\subsection{Ejemplo completo: dos tareas periódicas con trazas}
+
+El \cref{ap:funciones-due} recoge un conjunto de funciones auxiliares (proporcionadas ya
+escritas a los alumnos) que envuelven la configuración de timers y de pines de traza vista en
+este capítulo. La \cref{tab:funciones-due-resumen} las resume:
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}lp{7.2cm}@{}}
+\toprule
+Función & Para qué sirve \\
+\midrule
+\texttt{getTimerId} & bloque+canal $\to$ \texttt{ID\_TCx} (uso interno) \\
+\texttt{startTimerInterrupt} & arranca un canal como tarea periódica por interrupción \\
+\texttt{enableTimerInterrupt} & activa la interrupción de un canal ya configurado \\
+\texttt{configureTC7OutputPins} & conecta \texttt{TC7} a su pin de salida (D3) \\
+\texttt{startTimerPWM} & arranca un canal como generador de PWM hardware \\
+\texttt{configureTracePins} & prepara pines de PIOB como salidas de traza \\
+\texttt{traceHigh} / \texttt{traceLow} & marcan en un pin el inicio / fin de una tarea \\
+\bottomrule
+\end{tabular}
+\caption{Resumen de las funciones del \cref{ap:funciones-due} (descripción completa y código
+allí).}
+\label{tab:funciones-due-resumen}
+\end{table}
+
+El siguiente esqueleto de programa las combina para implementar \textbf{dos tareas periódicas}
+independientes --- una de \textbf{control} (\texttt{TC4}, mayor prioridad) y una
+\textbf{auxiliar} (\texttt{TC5}, menor prioridad, que simula carga de procesador con un retardo
+artificial) --- más el \texttt{loop()} para las tareas no críticas, cada una con su propio pin
+de traza para poder observarlas por separado en el osciloscopio:
+
+\begin{lstlisting}[style=cppstyle, caption={Estructura general con dos timers periódicos
+(control + auxiliar) y trazas de instrumentación.}, label={lst:dos-timers}]
+// Estructura multitarea con TC4 (control), TC5 (tarea auxiliar)
+// y traza opcional del loop().
+//
+// Completa los calculos de RC y la rutina de control.
+
+static int numero_bits = 10;
+
+volatile int dato_entrada;
+volatile int dato_salida;
+
+// Duracion artificial de la tarea auxiliar, en microsegundos.
+volatile uint32_t auxTaskTimeUs = 50;
+
+// TC4 = TC1, canal 1.
+static Tc *controlTC = TC1;
+static uint32_t controlChannel = 1;
+static uint32_t controlFrequency = 10000;  // Hz
+uint32_t controlRC;
+
+// TC5 = TC1, canal 2.
+static Tc *auxTC = TC1;
+static uint32_t auxChannel = 2;
+static uint32_t auxFrequency = 2000;       // Hz
+uint32_t auxRC;
+
+void setup() {
+  analogWriteResolution(numero_bits);
+  analogReadResolution(numero_bits);
+  Serial.begin(115200);
+
+  // A8 = PB17, A9 = PB18, A10 = PB19.
+  configureTracePins(PIO_PB17 | PIO_PB18 | PIO_PB19);
+
+  controlRC = /* TODO: calcula RC para controlFrequency */;
+  auxRC = /* TODO: calcula RC para auxFrequency */;
+
+  startTimerInterrupt(controlTC, controlChannel, TC4_IRQn, controlRC);
+  startTimerInterrupt(auxTC, auxChannel, TC5_IRQn, auxRC);
+
+  // En Cortex-M, menor numero implica mayor prioridad.
+  NVIC_SetPriority(TC4_IRQn, 6);   // TC4: tarea de control, mayor prioridad
+  NVIC_SetPriority(TC5_IRQn, 8);   // TC5: tarea auxiliar, menor prioridad
+}
+
+void TC4_Handler() {
+  traceHigh(PIO_PB18);             // A9 = 1, inicio tarea de control
+
+  TC_GetStatus(controlTC, controlChannel);  // limpia flag de TC4
+
+  // TODO: lee el ADC.
+  // TODO: actualiza la variable de salida.
+  // TODO: escribe el valor por DAC0.
+
+  traceLow(PIO_PB18);              // A9 = 0, fin tarea de control
+}
+
+void TC5_Handler() {
+  traceHigh(PIO_PB17);             // A8 = 1, inicio tarea auxiliar
+
+  TC_GetStatus(auxTC, auxChannel); // limpia flag de TC5
+
+  // Tarea auxiliar artificial.
+  delayMicroseconds(auxTaskTimeUs);
+
+  traceLow(PIO_PB17);              // A8 = 0, fin tarea auxiliar
+}
+
+void loop() {
+  traceHigh(PIO_PB19);             // A10 = 1, inicio actividad del loop
+
+  Serial.println(dato_salida);
+
+  traceLow(PIO_PB19);              // A10 = 0, fin actividad del loop
+}
+\end{lstlisting}
+
+\begin{notabox}[title={Lectura del ejemplo}]
+El esqueleto se ha dejado \textbf{intencionadamente incompleto} (los \texttt{TODO}): el cálculo
+de \texttt{controlRC}/\texttt{auxRC} y el cuerpo de \texttt{TC4\_Handler} quedan como ejercicio.
+Lo relevante para este capítulo es la \textbf{estructura}:
+\begin{itemize}[nosep]
+  \item cada tarea periódica es un \texttt{TCx\_Handler} independiente, arrancado con
+  \texttt{startTimerInterrupt} y con su propia prioridad NVIC ($6$ para control, $8$ para
+  auxiliar: recuérdese que en el NVIC \textbf{menor número es mayor prioridad});
+  \item cada \texttt{Handler} empieza reconociendo su interrupción con \texttt{TC\_GetStatus}
+  (si no se hiciera, el NVIC volvería a servirla de inmediato) y encierra su trabajo entre un
+  \texttt{traceHigh}/\texttt{traceLow} del pin que le corresponde;
+  \item el \texttt{loop()} --- la tarea de menor prioridad --- también lleva su propia traza,
+  para poder comprobar en el osciloscopio cuánto tiempo le queda libre entre activaciones de
+  \texttt{TC4} y \texttt{TC5}.
+\end{itemize}
+Con tres canales del osciloscopio (uno por pin de traza, A8/A9/A10) se puede así observar
+directamente lo que en la \cref{fig:pwm-irq} solo aparecía dibujado: cuándo empieza y termina cada
+tarea, y si dos de ellas llegan a solaparse (anidamiento) o a diferirse (\emph{tail chaining}).
+\end{notabox}

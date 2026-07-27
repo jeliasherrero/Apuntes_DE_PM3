@@ -1,0 +1,206 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ============ IDIOMA Y CODIFICACIÓN (XeLaTeX + polyglossia) ============
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\setmonofont{Latin Modern Mono}
+\usepackage{polyglossia}
+\setmainlanguage{spanish}
+\usepackage{microtype}
+\tolerance=1500
+\emergencystretch=3em
+\hbadness=4000
+
+% ============ PÁGINA ============
+\usepackage[a4paper,margin=2.7cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{graphicx}
+
+% ============ MATEMÁTICAS ============
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+
+% ============ FIGURAS: TIKZ / CIRCUITIKZ / PGFPLOTS ============
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,shapes.misc,arrows.meta,positioning,calc,
+  decorations.pathreplacing,decorations.markings,patterns,fit,backgrounds,shadows,matrix}
+\usepackage[americanvoltages,americancurrents]{circuitikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ============ CÓDIGO FUENTE (PYTHON) ============
+\usepackage{listings}
+\renewcommand{\lstlistingname}{Código}
+\lstdefinestyle{pythonstyle}{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{gray!60!black}\itshape,
+  stringstyle=\color{green!35!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  frame=single,
+  rulecolor=\color{gray!50},
+  backgroundcolor=\color{gray!6},
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=4,
+  xleftmargin=1.2em,
+  captionpos=b,
+}
+\lstdefinestyle{cppstyle}{
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{gray!60!black}\itshape,
+  stringstyle=\color{green!35!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  frame=single,
+  rulecolor=\color{gray!50},
+  backgroundcolor=\color{gray!6},
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=2,
+  xleftmargin=1.2em,
+  captionpos=b,
+  morekeywords={uint32_t,int32_t,uint8_t,int64_t,bool,IRQn_Type},
+}
+
+% ============ CAJAS DE DEFINICIÓN / EJEMPLO / NOTA ============
+\usepackage[most]{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+\newtcolorbox{defbox}[1][]{%
+  enhanced, breakable, colback=blue!4!white, colframe=blue!45!black,
+  boxrule=0.5pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries, coltitle=white, colbacktitle=blue!45!black,
+  title={Definición},#1,
+  attach boxed title to top left={yshift=-2mm,xshift=6mm},
+  boxed title style={boxrule=0pt,colframe=blue!45!black,arc=2pt}
+}
+\newtcolorbox{ejbox}[1][]{%
+  enhanced, breakable, colback=green!4!white, colframe=green!30!black,
+  boxrule=0.5pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries, coltitle=white, colbacktitle=green!30!black,
+  title={Ejemplo},#1,
+  attach boxed title to top left={yshift=-2mm,xshift=6mm},
+  boxed title style={boxrule=0pt,colframe=green!30!black,arc=2pt}
+}
+\newtcolorbox{notabox}[1][]{%
+  enhanced, breakable, colback=orange!5!white, colframe=orange!60!black,
+  boxrule=0.5pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries, coltitle=white, colbacktitle=orange!60!black,
+  title={Nota},#1,
+  attach boxed title to top left={yshift=-2mm,xshift=6mm},
+  boxed title style={boxrule=0pt,colframe=orange!60!black,arc=2pt}
+}
+\newtcolorbox{resultbox}[1][]{%
+  enhanced, breakable, colback=gray!6!white, colframe=black!70!white,
+  boxrule=0.6pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries,
+  title={#1}
+}
+
+% ============ ENCABEZADOS ============
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[C]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries}{\Large\chaptertitlename\ \thechapter}{10pt}{\huge\raggedright}
+\titlespacing*{\chapter}{0pt}{0pt}{25pt}
+
+% ============ LICENCIA (Creative Commons) ============
+\usepackage{ccicons}
+
+% ============ HYPERREF (al final) ============
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,
+  urlcolor=blue!50!black,linktoc=all]{hyperref}
+\usepackage[capitalize]{cleveref}
+\crefname{chapter}{capítulo}{capítulos}
+\Crefname{chapter}{Capítulo}{Capítulos}
+\crefname{table}{tabla}{tablas}
+\Crefname{table}{Tabla}{Tablas}
+\usepackage{etoolbox}
+\appto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+
+% ============ MACROS ÚTILES ============
+\newcommand{\FdT}{función de transferencia}
+\newcommand{\ssdot}[1]{\dot{#1}}
+\DeclareMathOperator{\rango}{rango}
+\DeclareMathOperator{\sat}{sat}
+
+\title{\bfseries Diseño Electrónico y Proyecto de Módulo 3\\[4pt]\Large Apuntes de las asignaturas}
+\author{J. Elías Herrero Jaraba\\ \textit{Año 2026}}
+\date{}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\Large Universidad de Zaragoza\par}
+\vspace{0.3cm}
+{\large Departamento de Ingeniería Electrónica y Comunicaciones\\
+Área de Tecnología Electrónica\par}
+\vspace{1.2cm}
+{\Huge\bfseries Diseño Electrónico\\[4pt] y Proyecto de Módulo 3\par}
+\vspace{0.6cm}
+{\Large Apuntes de las asignaturas\par}
+{\large (códigos 60877 y 60878, Máster Universitario en Ingeniería Industrial)\par}
+\vspace{1.5cm}
+{\large J. Elías Herrero Jaraba\par}
+{\large Año 2026\par}
+\vfill
+{\Large\ccbyncnd\par}
+\vspace{4pt}
+{\small
+Esta obra está bajo una licencia \textbf{Creative Commons
+Reconocimiento--NoComercial--SinObraDerivada 4.0 Internacional} (CC BY-NC-ND 4.0).\\
+\url{https://creativecommons.org/licenses/by-nc-nd/4.0/}\par}
+\vspace{10pt}
+{\large \today\par}
+\end{titlepage}
+
+\input{chapters/agradecimientos}
+
+\tableofcontents
+
+\input{chapters/presentacion}
+
+\part{Conceptos teóricos}
+\input{chapters/cap01_metodologia}
+\input{chapters/cap02_modelado}
+\input{chapters/cap03_emc}
+\input{chapters/cap04_potencia}
+\input{chapters/cap05_tiemporeal}
+\input{chapters/cap06_aritmetica}
+
+% \part{Control Automático}
+% \input{chapters/cap07_fdt}
+% \input{chapters/cap08_estabilidad}
+% \input{chapters/cap09_pid_digital}
+% \input{chapters/cap10_espacioestados}
+% \input{chapters/cap11_realimentacion}
+% \input{chapters/cap12_observadores}
+% \input{chapters/cap13_optimo}
+
+\appendix
+\input{chapters/apendiceA_funciones_due}
+
+\end{document}

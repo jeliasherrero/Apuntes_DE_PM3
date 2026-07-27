@@ -1,0 +1,191 @@
+\chapter{Diseño de reguladores clásicos y control digital}
+\label{cap:pid}
+
+\section{Control proporcional}
+
+El regulador más simple es el proporcional puro, $G_c=K$. Sus limitaciones ya se han
+adelantado: no anula el error en régimen permanente $e_p$, y su margen de mejora sobre el
+tiempo de respuesta $t_r$ es limitado. Si se aumenta $K$ indefinidamente el sistema se vuelve
+más rápido, pero en la práctica queda oscilando: no se pueden dar acciones de control
+arbitrariamente grandes, porque existen \textbf{límites físicos} (rango del PWM, corriente
+máxima admisible en la bobina, etc.).
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=8cm,height=4.4cm,xlabel={$t$},ylabel={$z(t)$},xtick=\empty,ytick=\empty,
+  axis lines=left, legend style={font=\tiny}]
+\addplot[thick,blue,domain=0:6,samples=100] {1-exp(-0.5*x)};
+\addplot[thick,red,domain=0:6,samples=100] {1.15-1.15*exp(-1.1*x)*cos(deg(1.3*x))};
+\addplot[thick,green!50!black,domain=0:6,samples=100] {1.35-1.35*exp(-0.8*x)*cos(deg(2.6*x))};
+\legend{$K$ pequeña,$K$ media,$K$ grande}
+\end{axis}
+\end{tikzpicture}
+\caption{Efecto de aumentar $K$ en un control proporcional: mayor velocidad a costa de mayor
+sobreoscilación, con riesgo de inestabilidad.}
+\end{figure}
+
+Resulta útil analizar la acción de control $u(t)$ mediante los \textbf{teoremas de valor
+inicial y final} aplicados a la \FdT{} entre la consigna $R(s)$ y la acción $U(s)$:
+
+\begin{equation}
+u(0) = \lim_{s\to\infty} s\,\frac{U(s)}{R(s)}\,R(s),
+\qquad
+u(\infty) = \lim_{s\to 0} s\,\frac{U(s)}{R(s)}\,R(s).
+\end{equation}
+
+El valor $u(0)$ indica el ``salto'' inicial de la acción de control frente a un cambio de
+consigna: cuanto mayor sea $K$, mayor será ese salto inicial, lo que puede llevar al actuador a
+saturación.
+
+\section{Regulador de avance de fase (PD real)}
+
+Un regulador derivativo puro, $PD = 1+T_d s$, \textbf{no se puede construir}: no es causal (su
+grado relativo es negativo). En la práctica se implementa como un \textbf{avance de fase (PAF)}:
+
+\begin{equation}
+G_{PD}(s) = \frac{1+T_d s}{1+\alpha T_d s}, \qquad \alpha<1 \ \text{siempre}.
+\end{equation}
+
+El cero en $-1/T_d$ se sitúa para \textbf{compensar (cancelar) el polo más lento} de la planta y
+añadir, en su lugar, un polo más rápido en $-1/(\alpha T_d)$. Cuanto menor es $\alpha$, mayor es
+el efecto de avance de fase, pero conseguir $\alpha<0{,}1$ es, en la práctica, muy difícil. El
+avance de fase máximo que aporta este tipo de compensador ronda los $58^\circ$--$60^\circ$.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=8.5cm,height=3.6cm,xlabel={$\omega$},ylabel={fase PAF},
+  xtick=\empty,ytick={0,60},yticklabels={$0^\circ$,$60^\circ$},axis lines=left]
+\addplot[thick,blue,domain=0.05:6,samples=100] {60*exp(-((ln(x)-0.5)^2)/0.6)};
+\end{axis}
+\end{tikzpicture}
+\caption{Curva de fase de un regulador de avance de fase (PD real): aporta un máximo de fase de
+en torno a $58^\circ$--$60^\circ$, centrado en una frecuencia que depende de $T_d$ y $\alpha$.}
+\end{figure}
+
+\begin{notabox}[title={Dónde colocar el avance de fase}]
+El compensador debe colocarse en la frecuencia \textbf{lo más a la derecha posible} del diagrama
+de Bode, allí donde la fase del sistema sin compensar ronde $-170^\circ$ (un poco antes de
+alcanzar $-180^\circ$). Si se coloca demasiado a la derecha (donde la fase ya es más negativa),
+el margen de fase resultante puede ser pequeño (por ejemplo $M_f\approx 58^\circ$, calculado
+como $-270^\circ+60^\circ=-210^\circ$, que no llega a $-180^\circ$: el sistema sobreoscilará
+bastante). Colocarlo demasiado a la izquierda, en cambio, puede no llegar a estabilizar el
+sistema.
+\end{notabox}
+
+\section{Regulador integral (PI)}
+
+Ni el control P ni el PD (avance de fase) eliminan el error en régimen permanente frente a
+perturbaciones constantes: se comportan, frente a esas perturbaciones, como si fueran errores
+estructurales del lazo. La solución es añadir \textbf{acción integral}:
+
+\begin{equation}
+G_{PI}(s) = \frac{1+T_i s}{T_i s}.
+\end{equation}
+
+Su fase va de $-90^\circ$ (en baja frecuencia) a $0^\circ$ (en alta frecuencia). Para que el PI
+no penalice el margen de fase conseguido con el avance de fase, debe colocarse \textbf{a la
+izquierda} en frecuencia, de forma que su fase ya se haya recuperado (acercándose a $0^\circ$)
+en la zona de cruce de ganancia: como regla práctica, al menos una \textbf{década} por debajo en
+$\omega$.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=8.5cm,height=3.4cm,xlabel={$\omega$},ylabel={fase PI},
+  xtick=\empty,ytick={-90,0},yticklabels={$-90^\circ$,$0^\circ$},axis lines=left]
+\addplot[thick,red,domain=0.02:8,samples=100] {-90+90/(1+exp(-2.2*(ln(x)-0.3)))};
+\end{axis}
+\end{tikzpicture}
+\caption{Curva de fase de un regulador PI: pasa de $-90^\circ$ a $0^\circ$ según crece $\omega$.}
+\end{figure}
+
+\section{Control digital: ecuación en diferencias y transformada Z}
+
+Al implementar cualquiera de los reguladores anteriores en un microcontrolador, hay que
+discretizarlos. La forma general de un regulador digital es una \textbf{ecuación en
+diferencias},
+
+\begin{equation}
+a_0 y_k + a_1 y_{k-1} + \dots + a_n y_{k-n} = b_0 u_k + b_1 u_{k-1} + \dots + b_m u_{k-m},
+\end{equation}
+
+con la restricción de causalidad ya conocida: \textbf{jamás} puede aparecer $u_{k+1}$ o
+$y_{k+1}$ (valores futuros) en el lado derecho.
+
+La \textbf{transformada Z} juega, en el dominio discreto, el papel que Laplace juega en el
+dominio continuo, con la relación
+
+\begin{equation}
+z = e^{Ts}.
+\end{equation}
+
+Algunas transformadas y propiedades fundamentales:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Señal / propiedad & Transformada \\
+\midrule
+Impulso $\delta(t)$ & $Z[\delta(t)] = 1$ \\
+Escalón $u(t)$ & $Z[u(t)] = \dfrac{1}{1-z^{-1}} = \dfrac{z}{z-1}$ \\
+Retraso $f(t-nT)$ & $Z[f(t-nT)] = z^{-n}F(z)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+de modo que, por ejemplo, $u(k)\Rightarrow U(z)$ y $u(k-2)\Rightarrow z^{-2}U(z)$. Una \FdT{}
+en $Z$ tiene, formalmente, el mismo aspecto que una \FdT{} en $s$; lo único que cambia es la
+relación entre la variable compleja y el tiempo de muestreo, $z=e^{Ts}$. Por esta razón \textbf{
+no es posible fijar un único periodo de muestreo $T$ válido para todos los controladores}: cada
+lazo requiere elegir $T$ en función de su propia dinámica (regla práctica:
+$T \simeq t_r/10$ a $t_r/20$, con $t_r$ el tiempo de respuesta deseado en lazo cerrado).
+
+\subsection{Bloqueador de orden cero}
+
+Entre el mundo continuo (la planta) y el mundo discreto (el regulador) es necesario un
+\textbf{bloqueador} (\emph{zero-order hold}, ZOH), que mantiene constante la señal de control
+entre muestras. En Laplace, su efecto sobre una señal muestreada $X^*(s)$ es
+
+\begin{equation}
+\frac{1-e^{-Ts}}{s}\,X^*(s).
+\end{equation}
+
+\section{Diseño directo en Z: polos y ceros dominantes, control \emph{dead-beat}}
+
+Como alternativa a diseñar en continuo y discretizar después, se puede diseñar
+\textbf{directamente en el dominio $Z$}, imponiendo dónde se quieren los polos y ceros del
+sistema en lazo cerrado.
+
+\begin{notabox}[title={Reglas del diseño directo en $Z$}]
+\begin{itemize}[nosep]
+  \item Si la planta discreta no tiene integrador y se exige error de posición nulo
+  ($e_p=0$), el regulador \textbf{debe} incorporar un integrador (un polo en $z=1$).
+  \item Al cancelar polos y ceros hay que evitar que la cancelación sea imprecisa: cancelar un
+  polo o cero mal conocido (mal caracterizado) deja residuos en la dinámica real del sistema.
+  \item El controlador resultante, programado sobre el microcontrolador, no debe tener orden
+  mayor que el estrictamente necesario, para no complicar la implementación.
+\end{itemize}
+\end{notabox}
+
+Un caso extremo del diseño directo en $Z$ es el \textbf{control \emph{dead-beat}}: se imponen
+todos los polos de lazo cerrado en el origen, $z=0$. Un sistema con todos sus polos en $z=0$
+alcanza su valor de consigna en un número \textbf{finito} de periodos de muestreo, igual al
+\textbf{orden del sistema}. Aunque resulta muy atractivo sobre el papel, el control dead-beat
+exige acciones de control muy agresivas entre muestras (los sistemas reales saturan), por lo
+que raramente se usa en la práctica sin matizarlo.
+
+\begin{ejbox}[title={Ejemplo de diseño directo en $Z$}]
+Sea $G(z) = \dfrac{3(z+2)}{(z-1)(z-0{,}5)}$ (un polo en $z=1$: la planta ya incorpora un
+integrador). Se impone que el sistema en lazo cerrado tenga como polinomio característico
+$D(z) = z^2 - 1{,}589\,z + 0{,}5$ (raíces dentro del círculo unidad, sin oscilación
+--- es decir, reales y positivas ---, lo más rápido posible sin ser tan rápido que la acción de
+control se dispare). El cero de $G(z)$ en $z=-2$ es indeseable (fuera del círculo unidad, no
+causal en la práctica de cancelarlo) y no se cancela; en su lugar, el regulador se calcula para
+que el polinomio característico deseado se cumpla exactamente, dando lugar a un regulador de la
+forma
+\begin{equation}
+R(z) = \frac{0{,}01589\,(z-2)}{(z-0{,}7942)}.
+\end{equation}
+\end{ejbox}

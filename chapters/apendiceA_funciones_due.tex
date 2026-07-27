@@ -1,0 +1,240 @@
+\chapter{Funciones auxiliares de timers para Arduino Due}
+\label{ap:funciones-due}
+
+Las funciones de este apéndice complementan el SDK de Arduino con acceso directo a los timers
+(\texttt{TC0}\ldots\texttt{TC8}) y a los registros PIO del SAM3X8E, siguiendo exactamente el
+mismo estilo (\texttt{TC\_Configure}, \texttt{TC\_SetRA}\ldots) introducido en el
+\cref{cap:tiemporeal}. Se entregan ya escritas a los alumnos, como un fichero adicional
+(\texttt{funciones\_due\_timers.ino}) que debe colocarse como una pestaña más del \emph{sketch},
+en la misma carpeta que el fichero \texttt{.ino} principal: son específicas del microcontrolador
+SAM3X8E del Arduino Due.
+
+\begin{notabox}[title={Autoría}]
+Las funciones de este apéndice son obra de \textbf{Álvaro Marco}, coprofesor de la asignatura
+\emph{Diseño Electrónico}.
+\end{notabox}
+
+\begin{defbox}[title={Reloj utilizado}]
+Todas las funciones de este apéndice usan \texttt{TIMER\_CLOCK1}, el reloj principal dividido
+por dos:
+
+\begin{equation}
+f_{clk} = \frac{\mathtt{MCK}}{2} = \frac{84\,\mathrm{MHz}}{2} = 42\,\mathrm{MHz}.
+\end{equation}
+
+Para una frecuencia de activación $f$ deseada, el valor que hay que cargar en el registro $RC$
+es, por tanto,
+
+\begin{equation}
+RC = \frac{42\,000\,000}{f}.
+\end{equation}
+\end{defbox}
+
+La \cref{tab:funciones-due} resume las ocho funciones disponibles; el resto del apéndice las
+describe una a una.
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}lp{8.6cm}@{}}
+\toprule
+Función & Qué hace \\
+\midrule
+\texttt{getTimerId} & Devuelve el identificador de reloj periférico (\texttt{ID\_TCx}) de un
+canal. \\
+\texttt{enableTimerInterrupt} & Habilita la interrupción por $RC$ de un canal ya configurado. \\
+\texttt{startTimerInterrupt} & Configura y arranca un canal como generador de interrupciones
+periódicas. \\
+\texttt{configureTC7OutputPins} & Asocia el pin digital 3 (y, opcionalmente, el 10) a la salida
+hardware de \texttt{TC7}. \\
+\texttt{startTimerPWM} & Configura y arranca un canal como generador de PWM por hardware. \\
+\texttt{configureTracePins} & Configura pines de PIOB como salidas digitales de traza
+temporal. \\
+\texttt{traceHigh} / \texttt{traceLow} & Ponen a nivel alto / bajo los pines de traza
+indicados, para observar en el osciloscopio cuándo se ejecuta cada tarea. \\
+\bottomrule
+\end{tabular}
+\caption{Funciones auxiliares de \texttt{funciones\_due\_timers.ino}.}
+\label{tab:funciones-due}
+\end{table}
+
+\section{Identificación del canal: \texttt{getTimerId}}
+
+El SAM3X8E organiza sus 9 canales de timer en 3 bloques (\texttt{TC0}, \texttt{TC1},
+\texttt{TC2}) de 3 canales cada uno; \texttt{getTimerId} traduce un par
+(bloque, canal) al identificador de periférico (\texttt{ID\_TCx}) que exige
+\texttt{pmc\_enable\_periph\_clk()} para poder darle reloj:
+
+\begin{lstlisting}[style=cppstyle, caption={\texttt{getTimerId}: bloque + canal
+$\to$ \texttt{ID\_TCx}.}]
+uint32_t getTimerId(Tc *tc, uint32_t channel) {
+  if (tc == TC0) return ID_TC0 + channel;
+  if (tc == TC1) return ID_TC3 + channel;
+  if (tc == TC2) return ID_TC6 + channel;
+  return 0;
+}
+\end{lstlisting}
+
+Esta es la misma correspondencia bloque/canal $\to$ \texttt{TC0}\ldots\texttt{TC8} ya vista en la
+tabla de canales del \cref{cap:tiemporeal}; el resto de funciones de este apéndice la usan
+internamente, así que no hace falta invocarla a mano salvo para depurar.
+
+\section{\texttt{enableTimerInterrupt}: activar la interrupción de un canal}
+
+\begin{lstlisting}[style=cppstyle, caption={\texttt{enableTimerInterrupt}: activa la
+interrupción por $RC$ de un canal ya configurado.}]
+void enableTimerInterrupt(Tc *tc, uint32_t channel, IRQn_Type irq) {
+  tc->TC_CHANNEL[channel].TC_IDR = 0xFFFFFFFF;  // deshabilita todas sus fuentes
+  TC_GetStatus(tc, channel);                    // reconoce y limpia eventos pendientes
+  tc->TC_CHANNEL[channel].TC_IER = TC_IER_CPCS;  // interrupcion al alcanzar RC
+  NVIC_ClearPendingIRQ(irq);
+  NVIC_EnableIRQ(irq);
+}
+\end{lstlisting}
+
+Esta función \textbf{no} configura el modo de funcionamiento del canal, ni modifica $RC$, ni lo
+arranca: solo activa el aviso por interrupción de un canal que ya está en marcha (típicamente,
+tras \texttt{startTimerInterrupt} o \texttt{startTimerPWM}). Es lo que permite, por ejemplo,
+ejecutar una rutina al final de cada periodo de una PWM para actualizar $RA$ de forma
+sincronizada --- exactamente el mecanismo de la \cref{fig:pwm-irq} ---, evitando que una
+escritura a mitad de periodo produzca un ciclo anómalo:
+
+\begin{lstlisting}[style=cppstyle]
+startTimerPWM(TC2, 1, rc);
+enableTimerInterrupt(TC2, 1, TC7_IRQn);
+\end{lstlisting}
+
+\begin{notabox}
+El manejador correspondiente debe empezar siempre leyendo el registro de estado, para reconocer
+y limpiar la interrupción (si no se hace, el NVIC la vuelve a servir inmediatamente):
+
+\begin{lstlisting}[style=cppstyle]
+void TC7_Handler() {
+  TC_GetStatus(TC2, 1);
+  TC_SetRA(TC2, 1, nuevoRA);
+}
+\end{lstlisting}
+
+La \textbf{prioridad} de la interrupción se fija aparte, con \texttt{NVIC\_SetPriority()} (menor
+número, mayor prioridad; véase \cref{cap:tiemporeal}).
+\end{notabox}
+
+\section{\texttt{startTimerInterrupt}: timer periódico por interrupción}
+
+\begin{lstlisting}[style=cppstyle, caption={\texttt{startTimerInterrupt}: configura y arranca
+un canal como generador de interrupciones periódicas.}]
+uint32_t startTimerInterrupt(Tc *tc, uint32_t channel, IRQn_Type irq, uint32_t rc) {
+  uint32_t id = getTimerId(tc, channel);
+
+  pmc_set_writeprotect(false);
+  pmc_enable_periph_clk(id);
+
+  TC_Configure(tc, channel,
+    TC_CMR_WAVE |                // modo generacion de onda
+    TC_CMR_WAVSEL_UP_RC |        // cuenta de 0 a RC y reinicia
+    TC_CMR_TCCLKS_TIMER_CLOCK1   // MCK/2 = 42 MHz
+  );
+
+  TC_SetRC(tc, channel, rc);           // periodo = RC / 42 MHz
+  enableTimerInterrupt(tc, channel, irq);
+  TC_Start(tc, channel);
+
+  return rc;
+}
+\end{lstlisting}
+
+Es la función de arranque genérica para \textbf{cualquier tarea periódica} que no necesite
+generar una señal física de salida (el cálculo del regulador, el muestreo del ADC, una tarea
+auxiliar\ldots): equivale a la función \texttt{startTimer} del \cref{cap:tiemporeal}, pero
+separando explícitamente el cálculo de $RC$ (a cargo de quien la llama) de la propia
+configuración del canal.
+
+\section{Generación de PWM hardware: \texttt{startTimerPWM}}
+
+\begin{lstlisting}[style=cppstyle, caption={\texttt{configureTC7OutputPins}: asocia el pin
+digital 3 a la salida hardware de \texttt{TC7}.}]
+void configureTC7OutputPins() {
+  // TIOA7 esta asociado al pin digital 3 de Arduino Due.
+  PIO_Configure(PIOC, PIO_PERIPH_B, PIO_PC28B_TIOA7, PIO_DEFAULT);
+
+  // Para usar tambien TIOB7 en el pin digital 10:
+  // PIO_Configure(PIOC, PIO_PERIPH_B, PIO_PC29B_TIOB7, PIO_DEFAULT);
+}
+\end{lstlisting}
+
+La PWM generada por \texttt{TC7} solo puede salir por los pines físicamente conectados a
+\texttt{TIOA7}/\texttt{TIOB7} (pines 3 y 10): antes de arrancar la PWM hay que reconectar esos
+pines al periférico mediante \texttt{configureTC7OutputPins()}, ya que por defecto están
+controlados como E/S digital genérica.
+
+\begin{lstlisting}[style=cppstyle, caption={\texttt{startTimerPWM}: configura y arranca un
+canal como generador de PWM por hardware.}]
+void startTimerPWM(Tc *tc, uint32_t channel, uint32_t rc) {
+  uint32_t id = getTimerId(tc, channel);
+
+  pmc_set_writeprotect(false);
+  pmc_enable_periph_clk(id);
+
+  TC_Configure(tc, channel,
+    TC_CMR_WAVE |                // modo generacion de onda
+    TC_CMR_WAVSEL_UP_RC |        // cuenta de 0 a RC y reinicia
+    TC_CMR_TCCLKS_TIMER_CLOCK1 | // MCK/2 = 42 MHz
+    TC_CMR_ACPA_CLEAR |          // RA pone TIOA a nivel bajo
+    TC_CMR_ACPC_SET              // RC pone TIOA a nivel alto
+  );
+
+  TC_SetRC(tc, channel, rc);       // periodo de la PWM
+  TC_SetRA(tc, channel, rc / 2);   // duty inicial del 50 %
+  TC_Start(tc, channel);
+}
+\end{lstlisting}
+
+Con esta configuración, $\mathrm{duty}=RA/RC$, exactamente como en la sección de PWM del
+\cref{cap:tiemporeal}: $RC$ fija el periodo y $RA$ el ciclo de servicio.
+\texttt{startTimerPWM} \textbf{no} habilita ninguna interrupción por sí sola --- la PWM, una vez
+arrancada, se genera de forma completamente autónoma en hardware ---; si $RA$ debe actualizarse
+sincronizadamente al final de cada periodo, hay que llamar además a
+\texttt{enableTimerInterrupt()}, tal como se ha visto en la sección anterior.
+
+\section{Pines de traza temporal: \texttt{configureTracePins}, \texttt{traceHigh},
+\texttt{traceLow}}
+
+Para poder observar en el osciloscopio \emph{cuándo} se ejecuta cada tarea (y no solo el
+resultado final), conviene reservar un pin digital por tarea como señal de traza: se pone a
+nivel alto al empezar la tarea y a nivel bajo al terminar, de modo que la anchura del pulso
+observado sea la duración real de esa tarea.
+
+\begin{lstlisting}[style=cppstyle, caption={Configuración y uso de pines de traza sobre
+\texttt{PIOB}.}]
+void configureTracePins(uint32_t pinMask) {
+  pmc_enable_periph_clk(ID_PIOB);
+  PIOB->PIO_PER  = pinMask;  // control por PIO, no periferico alternativo
+  PIOB->PIO_PUDR = pinMask;  // deshabilita pull-up interno
+  PIOB->PIO_OER  = pinMask;  // configura como salida
+  PIOB->PIO_CODR = pinMask;  // estado inicial bajo
+}
+
+void traceHigh(uint32_t pinMask) {
+  delayMicroseconds(1);
+  PIOB->PIO_SODR = pinMask;
+}
+
+void traceLow(uint32_t pinMask) {
+  PIOB->PIO_CODR = pinMask;
+  delayMicroseconds(1);
+}
+\end{lstlisting}
+
+\begin{notabox}[title={La instrumentación no es gratis}]
+Cada llamada a \texttt{traceHigh()} o \texttt{traceLow()} añade aproximadamente
+$1\,\mu\mathrm{s}$ de retardo explícito (más el tiempo propio de escritura en el puerto): una
+tarea instrumentada con las dos llamadas incrementa su duración \emph{observada} en unos
+$2\,\mu\mathrm{s}$. Al interpretar las trazas en el osciloscopio hay que tener en cuenta que ese
+tiempo forma parte del código que realmente se está ejecutando, y no es un artefacto de
+medida que deba descontarse.
+\end{notabox}
+
+Como las trazas permanecen a nivel alto mientras la tarea está activa, si una tarea es
+interrumpida por otra de mayor prioridad su traza se mantiene alta hasta que esa tarea termina
+\textbf{de verdad}: un pulso alto indica que la tarea ha comenzado y todavía no ha finalizado, y
+si dos trazas aparecen altas simultáneamente se está observando anidamiento entre interrupciones
+(\cref{cap:tiemporeal}).

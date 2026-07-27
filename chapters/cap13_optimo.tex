@@ -1,0 +1,124 @@
+\chapter{Control óptimo y estabilidad de Lyapunov}
+\label{cap:optimo}
+
+\section{Otra filosofía de diseño}
+
+En el \cref{cap:realimentacion}, el diseño consistía en \textbf{fijar a mano} los polos deseados
+en lazo cerrado, $(F-GL)$, y calcular la $L$ correspondiente. El \textbf{control óptimo} plantea
+el problema al revés: en lugar de fijar polos, se da una \textbf{ley de control que optimiza un
+compromiso} entre dos objetivos contrapuestos,
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\textbf{gasto} (esfuerzo de control) & minimizar \\
+\textbf{error} (tiempo de respuesta) & minimizar \\
+\end{tabular}
+\end{center}
+
+y es la propia formulación matemática del problema la que determina la ganancia óptima, sin
+necesidad de especificar polos concretos.
+
+\section{Formulación del regulador lineal cuadrático (LQR)}
+
+Se define una \textbf{función de coste} que pondera, a la vez, la desviación del estado respecto
+al objetivo y el esfuerzo de control necesario para conseguirlo:
+
+\begin{equation}
+J = \sum_{k=0}^{\infty} \Big(\mathbf{x}(k)^\top Q\,\mathbf{x}(k) + u(k)^\top R\, u(k)\Big),
+\end{equation}
+
+con $Q$ semidefinida positiva (pondera la importancia relativa del error en cada variable de
+estado) y $R$ definida positiva (pondera la importancia relativa, o el ``coste'', de cada
+componente de la acción de control). El objetivo del control óptimo es hallar la secuencia de
+acciones $u(k)$ que minimiza $J$.
+
+\begin{notabox}[title={Interpretación de $Q$ y $R$}]
+\begin{itemize}[nosep]
+  \item Si se aumenta $Q$ (relativamente a $R$): se exige un error menor, a costa de una acción
+  de control mayor --- el sistema se hace más ``agresivo'', de forma análoga a subir la ganancia
+  $K$ de un control proporcional.
+  \item Si se aumenta $R$ (relativamente a $Q$): se penaliza más la acción de control, dando un
+  sistema más lento pero con menor esfuerzo --- análogo a bajar la ganancia $K$.
+\end{itemize}
+En la práctica, $Q$ y $R$ se eligen de forma diagonal, ponderando cada variable de estado (o
+cada entrada) según su importancia relativa y sus unidades.
+\end{notabox}
+
+\section{Principio de optimalidad de Bellman}
+
+\begin{defbox}[title={Principio de Bellman}]
+Una trayectoria óptima tiene la propiedad de que, sea cual sea el estado y el instante
+intermedio en que se la considere, el resto de la trayectoria (desde ese punto hasta el final)
+es también óptima. Esto permite construir la solución \textbf{hacia atrás} en el tiempo: se
+parte de la condición en el instante final y se calcula recursivamente hacia el instante
+inicial.
+\end{defbox}
+
+Aplicando este principio a la minimización de $J$, se obtiene una recursión (la
+\textbf{ecuación de Riccati}) que produce, en general, una ganancia \textbf{variable en el
+tiempo}, $L(k)$, mayor cuanto más cerca del horizonte final. La ley de control óptima resultante
+es
+
+\begin{equation}
+u(k) = -L(k)\,\mathbf{x}(k).
+\end{equation}
+
+\subsection{Caso estacionario: ecuación de Riccati algebraica}
+
+Cuando el horizonte de control es largo (o infinito), la ganancia $L(k)$ converge rápidamente a
+un valor \textbf{constante} $L$, solución de la ecuación de Riccati algebraica discreta. En
+MATLAB este cálculo se realiza directamente con
+
+\begin{equation}
+L = \texttt{dlqr}(F,\,G,\,Q,\,R),
+\end{equation}
+
+dando lugar, de nuevo, a una ley de control de la misma forma que la realimentación de estado
+del \cref{cap:realimentacion}, $u(k)=-L\mathbf{x}(k)$, pero obtenida ahora \textbf{optimizando un
+compromiso} en lugar de fijar polos a mano.
+
+\begin{ejbox}[title={Un ejemplo mínimo}]
+Sea el sistema escalar $x(k+1) = 2\,x(k) + u(k)$, inestable en lazo abierto (autovalor $2>1$).
+La matriz $Q$ pondera la importancia de llevar $x$ a cero; la matriz $R$ pondera la importancia
+de no usar una acción $u$ demasiado grande. El estado inicial $x(0)$ no interviene en el cálculo
+de $L$: la ganancia óptima solo depende de $(F,G,Q,R)$, no de dónde se encuentre el sistema en
+el instante inicial.
+\end{ejbox}
+
+\subsection{Optimalidad con estado estimado}
+
+Igual que en el \cref{cap:observadores}, el control óptimo puede aplicarse sobre el estado
+estimado $\hat{\mathbf x}$ en lugar del real. Ahora bien: no existe, en general, una única
+ganancia que sea simultáneamente ``globalmente óptima'' teniendo en cuenta a la vez el coste de
+control \emph{y} el error de estimación del observador. En la práctica se sigue aplicando el
+principio de separación: se diseñan por separado la ganancia óptima $L$ (LQR) y la ganancia del
+observador $L_0$, y se combinan como en el \cref{cap:observadores}.
+
+\section{Estabilidad de Lyapunov}
+
+Todos los criterios de estabilidad vistos hasta ahora (polos en el semiplano izquierdo,
+autovalores dentro del círculo unidad, márgenes de Bode) se apoyan en tener una \FdT{} o un
+modelo lineal explícito. Cuando se quiere investigar la estabilidad de una ley de control
+\textbf{no lineal} (o verificar la estabilidad de forma independiente del modelo lineal
+concreto), se recurre al \textbf{segundo método de Lyapunov}.
+
+\begin{defbox}[title={Función de Lyapunov}]
+Se busca una función escalar $V(\mathbf x)$, candidata a ``función de energía'' del sistema, tal
+que:
+\begin{itemize}[nosep]
+  \item $V(\mathbf x) > 0$ para todo $\mathbf x \neq \mathbf 0$, y $V(\mathbf 0)=0$;
+  \item $V(\mathbf x)$ decrece a lo largo de las trayectorias del sistema: $\dot V(\mathbf
+  x) < 0$ (caso continuo), o $V(\mathbf x(k+1)) - V(\mathbf x(k)) < 0$ (caso discreto), para
+  todo $\mathbf x\neq \mathbf 0$.
+\end{itemize}
+Si existe una función así, el punto de equilibrio $\mathbf x=\mathbf 0$ es
+\textbf{asintóticamente estable}, sin necesidad de resolver explícitamente las ecuaciones del
+sistema.
+\end{defbox}
+
+La idea intuitiva es la de una ``energía generalizada'' que solo puede disminuir con el tiempo:
+si tal función existe, el sistema no puede sino acercarse al equilibrio. La dificultad práctica
+del método de Lyapunov es que \textbf{no da un procedimiento constructivo general} para
+encontrar $V(\mathbf x)$: para sistemas lineales, $V(\mathbf x)=\mathbf x^\top P \mathbf x$ (con
+$P$ solución de una ecuación de Lyapunov matricial) suele bastar, pero para sistemas no lineales
+la elección de $V$ requiere, en general, conocimiento específico del problema.
