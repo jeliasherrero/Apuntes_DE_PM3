@@ -142,10 +142,10 @@ uint32_t startTimerInterrupt(Tc *tc, uint32_t channel, IRQn_Type irq, uint32_t r
 }
 \end{lstlisting}
 
-Es la función de arranque genérica para \textbf{cualquier tarea periódica} que no necesite
+Es la variante de arranque \textbf{sin PWM}, para cualquier tarea periódica que no necesite
 generar una señal física de salida (el cálculo del regulador, el muestreo del ADC, una tarea
-auxiliar\ldots): equivale a la función \texttt{startTimer} del \cref{cap:tiemporeal}, pero
-separando explícitamente el cálculo de $RC$ (a cargo de quien la llama) de la propia
+auxiliar\ldots), mencionada junto a su complementaria \texttt{startTimerPWM} en el
+\cref{cap:tiemporeal}: el cálculo de $RC$ queda a cargo de quien la llama, separado de la propia
 configuración del canal.
 
 \section{Generación de PWM hardware: \texttt{startTimerPWM}}

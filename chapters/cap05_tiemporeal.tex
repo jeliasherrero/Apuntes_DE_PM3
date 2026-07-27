@@ -276,10 +276,34 @@ casi dos órdenes de magnitud), reduce el tamaño del programa en FLASH y da con
 el hardware --- a cambio de perder la comodidad y la portabilidad del SDK. Tiene sentido en
 proyectos de \textbf{tiempo real estricto}, en desarrollo profesional de producto, o cuando la
 API de alto nivel sencillamente no ofrece la funcionalidad necesaria (como ocurre con la
-configuración fina de los timers de la siguiente sección).
+configuración fina de los timers, más adelante en este mismo capítulo).
 \end{notabox}
 
-\section{Generación de PWM mediante temporizador}
+\subsection{El controlador de interrupciones (NVIC)}
+
+En el Cortex-M3, la gestión hardware de prioridades corre a cargo del \textbf{NVIC}
+(\emph{Nested Vectored Interrupt Controller}), que admite hasta 30 fuentes de interrupción con
+16 niveles de prioridad programables (de 0 a 15); \textbf{cuanto menor es el valor numérico,
+mayor es la prioridad}. Cuando llega una petición de interrupción, la CPU deshabilita
+automáticamente las interrupciones de ese nivel de prioridad, guarda el contexto, ejecuta la
+rutina de servicio (\emph{ISR}) y, al terminar, restaura el contexto y rehabilita las
+interrupciones.
+
+La configuración básica se realiza con dos funciones:
+
+\begin{itemize}[nosep]
+  \item \texttt{NVIC\_EnableIRQ(IRQn\_Type irq)}: habilita una fuente de interrupción concreta;
+  \item \texttt{NVIC\_SetPriority(IRQn\_Type irq, uint32\_t priority)}: fija su nivel de
+  prioridad (0 = máxima).
+\end{itemize}
+
+Por ejemplo, para habilitar y dar la máxima prioridad al timer que gobierna la tarea de
+control:
+
+\begin{center}
+\texttt{NVIC\_EnableIRQ(TC8\_IRQn);} \\
+\texttt{NVIC\_SetPriority(TC8\_IRQn, 0);}
+\end{center}
 
 \subsection{Timers: un contador con dos modos de trabajo}
 
@@ -362,41 +386,31 @@ Canal & Timer & Subcanal & IRQ & Pines Due (TIOAx, TIOBx) & Rutina IRQ \\
 La configuración detallada de cada canal (modo \emph{waveform}, qué hacer con $TIOA$/$TIOB$ al
 alcanzar $RA$, $RB$ o $RC$\ldots) se hace con \texttt{TC\_Configure()}, y no está cubierta por el
 SDK de Arduino: hay que acceder directamente a los registros del ASF (\emph{Atmel Software
-Framework}) del fabricante del SAM3X. Para simplificarlo, se entrega ya escrita la función
-\texttt{startTimer}:
+Framework}) del fabricante del SAM3X. Por eso se entregan ya escritas, en el
+\cref{ap:funciones-due}, dos variantes de arranque según para qué se necesite el canal:
 
-\begin{lstlisting}[style=cppstyle, caption={Función de arranque de un timer en modo
-\emph{waveform} (proporcionada por los profesores).}, label={lst:starttimer}]
-// se llama una vez, en el setup()
-void startTimer(Tc *tc, uint32_t channel, IRQn_Type irq, uint32_t frequency) {
-    pmc_set_writeprotect(false);
-    pmc_enable_periph_clk(ID_TC7);   // habilita el reloj del periferico (aqui, TC7)
-    pmc_enable_periph_clk(ID_TC4);   // (y aqui, TC4)
+\begin{itemize}[nosep]
+  \item \textbf{generar una señal PWM} (\texttt{startTimerPWM}): configura únicamente $TIOA$
+  --- se pone a nivel bajo al alcanzar $RA$ y a nivel alto al reiniciarse el contador en $RC$
+  ---, de modo que $RC$ fija el periodo y $RA$ el ciclo de servicio; no habilita ninguna
+  interrupción por sí sola, ya que la señal se genera de forma autónoma en hardware;
+  \item \textbf{arrancar una tarea periódica por interrupción} (\texttt{startTimerInterrupt}):
+  no toca ningún pin de salida --- el canal no gobierna hardware alguno ---, y en su lugar
+  habilita la interrupción por $RC$, de modo que el \texttt{TCx\_Handler} correspondiente se
+  ejecute una vez por periodo; es la que se usa para el cálculo del regulador, el muestreo del
+  ADC o cualquier otra tarea que no genere una señal física (multitarea).
+\end{itemize}
 
-    TC_Configure(tc, channel, TC_CMR_WAVE | TC_CMR_WAVSEL_UP_RC |
-        TC_CMR_TCCLKS_TIMER_CLOCK1 |  // preescaler /2 del reloj principal (VARIANT_MCK)
-        TC_CMR_ACPA_CLEAR |  // al alcanzar RA, TIOA a 0
-        TC_CMR_BCPB_SET   |  // al alcanzar RB, TIOB a 1
-        TC_CMR_ACPC_SET   |  // al alcanzar RC, el timer se reinicia y TIOA a 1
-        TC_CMR_BCPC_CLEAR |  // al alcanzar RC, el timer se reinicia y TIOB a 0
-        TC_CMR_EEVT_XC0);    // libera TIOB como salida
+Ambas comparten la misma base (\texttt{getTimerId} para obtener el reloj del periférico, y el
+mismo modo \emph{waveform}), y pueden combinarse: si una PWM generada con
+\texttt{startTimerPWM} necesita además actualizar $RA$ de forma sincronizada al final de cada
+periodo (como en la \cref{fig:pwm-irq}), basta con añadirle la interrupción a posteriori con
+\texttt{enableTimerInterrupt}.
 
-    uint32_t RC = VARIANT_MCK / 2 / frequency;
-    TC_SetRA(tc, channel, round(RC / 2));  // RA: duty inicial 0,5
-    TC_SetRB(tc, channel, round(RC / 2));
-    TC_SetRC(tc, channel, RC);             // RC: fija la frecuencia
-    TC_Start(tc, channel);
-
-    tc->TC_CHANNEL[channel].TC_IER = TC_IER_CPBS;  // habilita la interrupcion por RC
-    tc->TC_CHANNEL[channel].TC_IDR = ~TC_IER_CPBS;
-    NVIC_EnableIRQ(irq);
-}
-\end{lstlisting}
-
-Con $\mathtt{VARIANT\_MCK}=84\,\mathrm{MHz}$, para una frecuencia de PWM de $10\,\mathrm{kHz}$
-resulta $RC=4200$ y $RA=RB=2100$ (duty inicial del $50\,\%$). Una vez arrancado el timer, la
-frecuencia ($RC$) ya no se toca; el único registro que cambia en marcha es $RA$, mediante
-\texttt{TC\_SetRA(tc, channel, valor)}, con \texttt{valor}$\,\in[0,RC]$.
+Con $f_{clk}\simeq 42\,\mathrm{MHz}$, para una frecuencia de PWM de $10\,\mathrm{kHz}$ resulta
+$RC=4200$; una vez arrancado el timer, la frecuencia ($RC$) ya no se toca, y el único registro
+que cambia en marcha es $RA$, mediante \texttt{TC\_SetRA(tc, channel, valor)}, con
+\texttt{valor}$\,\in[0,RC]$.
 
 \subsection{PWM y ejecución multitarea: qué hacer dentro de la interrupción}
 
@@ -500,7 +514,9 @@ con las siguientes hipótesis:
   obliguen a una tarea a esperar a otra);
   \item las operaciones del núcleo del sistema (cambios de contexto, etc.) se consideran
   \textbf{instantáneas};
-  \item se conoce, para cada tarea $i$, su \textbf{tiempo de cómputo máximo} $t_i$.
+  \item se conoce, para cada tarea $i$, su \textbf{tiempo de cómputo máximo} $t_i$ --- en la
+  práctica, un dato que se \textbf{mide} (por ejemplo con trazas de osciloscopio, como en el
+  ejemplo del final de este capítulo), no que se calcule a priori.
 \end{itemize}
 
 \subsection{Asignación de prioridades}
@@ -661,31 +677,44 @@ entre ellas. Este es el esquema más habitual en control avanzado y en los siste
 tiempo real.
 \end{notabox}
 
-\subsection{El controlador de interrupciones (NVIC)}
+\subsection{Inversión de prioridad: cuando las tareas no son independientes}
 
-En el Cortex-M3, la gestión hardware de prioridades corre a cargo del \textbf{NVIC}
-(\emph{Nested Vectored Interrupt Controller}), que admite hasta 30 fuentes de interrupción con
-16 niveles de prioridad programables (de 0 a 15); \textbf{cuanto menor es el valor numérico,
-mayor es la prioridad}. Cuando llega una petición de interrupción, la CPU deshabilita
-automáticamente las interrupciones de ese nivel de prioridad, guarda el contexto, ejecuta la
-rutina de servicio (\emph{ISR}) y, al terminar, restaura el contexto y rehabilita las
-interrupciones.
+Todo el análisis anterior descansa en una hipótesis del modelo simple de tareas planteada al
+principio de esta sección: que las tareas son \textbf{independientes}, sin recursos compartidos
+que obliguen a una tarea a esperar a otra. Esa hipótesis se rompe en cuanto dos tareas de
+distinta prioridad comparten un recurso protegido por un mecanismo de exclusión mutua (un
+semáforo, un \emph{mutex}): un bus I2C/SPI, una estructura de datos, un buffer\ldots
 
-La configuración básica se realiza con dos funciones:
+\begin{defbox}[title={Inversión de prioridad}]
+Sean tres tareas $T_A$ (prioridad alta), $T_B$ (media) y $T_C$ (baja), y supóngase que $T_C$
+toma un recurso compartido justo antes de que se active $T_A$, que necesita ese mismo recurso:
+$T_A$, aunque tiene mayor prioridad, debe esperar a que $T_C$ lo libere. El problema aparece si,
+mientras $T_C$ tiene el recurso tomado, se activa $T_B$: como $T_B$ tiene más prioridad que
+$T_C$, la expulsa de la CPU, y $T_C$ no puede terminar --- ni, por tanto, liberar el recurso ---
+hasta que $T_B$ termine. El resultado es que $T_A$ acaba esperando, de hecho, a $T_B$: una tarea
+de \textbf{baja} prioridad bloquea indefinidamente a una de \textbf{alta} prioridad, a través de
+una tercera que no tiene relación directa con ninguna de las dos.
+\end{defbox}
 
-\begin{itemize}[nosep]
-  \item \texttt{NVIC\_EnableIRQ(IRQn\_Type irq)}: habilita una fuente de interrupción concreta;
-  \item \texttt{NVIC\_SetPriority(IRQn\_Type irq, uint32\_t priority)}: fija su nivel de
-  prioridad (0 = máxima).
-\end{itemize}
+\begin{notabox}[title={El caso Mars Pathfinder (1997)}]
+Es el ejemplo más citado de inversión de prioridad en un sistema real: la sonda sufría reinicios
+completos del sistema por vigilancia de \emph{watchdog}. La causa era exactamente este problema:
+una tarea de baja prioridad encargada de recoger datos meteorológicos tomaba brevemente un
+recurso compartido con la tarea de gestión del bus de información (de alta prioridad); mientras
+lo tenía tomado, una tarea de comunicaciones de prioridad media, sin relación alguna con ese
+recurso, la expulsaba de la CPU y alargaba su espera mucho más de lo previsto. El sistema
+operativo (VxWorks) ya incorporaba herencia de prioridad como opción, pero estaba desactivada;
+se corrigió por telemetría, activándola de forma remota, sin acceso físico a la sonda.
+\end{notabox}
 
-Por ejemplo, para habilitar y dar la máxima prioridad al timer que gobierna la tarea de
-control:
-
-\begin{center}
-\texttt{NVIC\_EnableIRQ(TC8\_IRQn);} \\
-\texttt{NVIC\_SetPriority(TC8\_IRQn, 0);}
-\end{center}
+La solución estándar es la \textbf{herencia de prioridad} (\emph{priority inheritance}):
+mientras una tarea de baja prioridad mantiene tomado un recurso que necesita otra de mayor
+prioridad, la primera \textbf{hereda temporalmente} la prioridad de la que espera, de modo que
+ninguna tarea de prioridad intermedia pueda expulsarla; al liberar el recurso, recupera su
+prioridad original. Esto acota el tiempo de bloqueo a, como mucho, la duración de la sección
+crítica más larga entre las tareas de menor prioridad que puedan tomar ese recurso --- un
+término de \textbf{bloqueo} $B_i$ que los análisis de tiempo de respuesta más completos añaden
+junto a la interferencia $I_i$ de la \cref{eq:interferencia}.
 
 \subsection{Caso concreto: PWM y regulador como tareas del Arduino Due}
 
@@ -821,6 +850,26 @@ void loop() {
 }
 \end{lstlisting}
 
+\begin{defbox}[title={Variables compartidas entre interrupción y programa principal}]
+\texttt{dato\_entrada} y \texttt{dato\_salida} se comparten entre las rutinas de interrupción
+(\texttt{TC4\_Handler}, que --- una vez completado el TODO --- actualiza \texttt{dato\_salida})
+y el resto del programa (\texttt{loop()}, que ya la lee con \texttt{Serial.println}). Por eso se
+declaran \textbf{volatile}: sin este calificador, el compilador es libre de suponer que una
+variable no cambia si el propio código que la lee no la modifica (por ejemplo, puede dejarla en
+un registro de la CPU y no volver a leerla de memoria), lo que --- desde el punto de vista de
+\texttt{loop()} --- ocultaría las escrituras hechas por la interrupción. \texttt{volatile}
+obliga a leer y escribir siempre en memoria.
+
+Aquí basta con \texttt{volatile}: al ser \texttt{int}/\texttt{uint32\_t} (32 bits, la misma
+anchura que el bus de datos del Cortex-M3), cada lectura o escritura es una única instrucción y,
+por tanto, ya es \textbf{atómica} (no puede quedar a medias si una interrupción llega en mitad
+de la operación). Si la variable compartida ocupase más de una palabra (una estructura, un
+\texttt{long long}\ldots), \texttt{volatile} ya no bastaría: haría falta además
+\textbf{deshabilitar las interrupciones} durante la sección crítica (\texttt{noInterrupts()} /
+\texttt{interrupts()} en Arduino, o \texttt{\_\_disable\_irq()} / \texttt{\_\_enable\_irq()} a
+nivel de registro) para garantizar que ninguna de las dos partes ve un valor a medio escribir.
+\end{defbox}
+
 \begin{notabox}[title={Lectura del ejemplo}]
 El esqueleto se ha dejado \textbf{intencionadamente incompleto} (los \texttt{TODO}): el cálculo
 de \texttt{controlRC}/\texttt{auxRC} y el cuerpo de \texttt{TC4\_Handler} quedan como ejercicio.
@@ -840,3 +889,38 @@ Con tres canales del osciloscopio (uno por pin de traza, A8/A9/A10) se puede as�
 directamente lo que en la \cref{fig:pwm-irq} solo aparecía dibujado: cuándo empieza y termina cada
 tarea, y si dos de ellas llegan a solaparse (anidamiento) o a diferirse (\emph{tail chaining}).
 \end{notabox}
+
+\begin{resultbox}[De la traza a los parámetros del modelo]
+Los tiempos que se leen directamente en el osciloscopio entre flancos de
+\texttt{traceHigh}/\texttt{traceLow} son, precisamente, los $t_i$ que alimentan todo el análisis
+de este capítulo: la carga del procesador $CP=\sum_i t_i/T_i$, la condición de Liu y Layland, y
+el tiempo de respuesta $R_i$ de la \cref{eq:interferencia}. En la práctica conviene medir el caso
+\textbf{peor}, no el típico (forzando, por ejemplo, la rama de código más larga de cada tarea), y
+dejar además un margen de seguridad: la propia instrumentación (\texttt{traceHigh}/
+\texttt{traceLow}) consume tiempo de CPU y ensancha ligeramente lo medido frente al código sin
+instrumentar.
+\end{resultbox}
+
+\section*{Referencias}
+
+Las secciones \emph{Plataforma de referencia}, \emph{Generación de PWM mediante temporizador},
+\emph{Planificación de tareas y carga del procesador} e \emph{Inversión de prioridad} se han
+elaborado a partir del material de la asignatura y se han complementado con las siguientes
+fuentes:
+
+\begin{itemize}[nosep]
+  \item C. L. Liu y J. W. Layland, \emph{Scheduling Algorithms for Multiprogramming in a
+  Hard-Real-Time Environment.} Journal of the ACM, Vol.\,20, No.\,1, 1973, pp.\,46--61.
+  \href{https://www.cs.ru.nl/~hooman/DES/liu-layland.pdf}{cs.ru.nl/\~{}hooman/DES/liu-layland.pdf}
+  \item L. Sha, R. Rajkumar y J. P. Lehoczky, \emph{Priority Inheritance Protocols: An Approach
+  to Real-Time Synchronization.} IEEE Transactions on Computers, Vol.\,39, No.\,9, 1990,
+  pp.\,1175--1185.
+  \href{https://www.math.unipd.it/~tullio/RTS/2009/SRL-1990.pdf}{math.unipd.it/\~{}tullio/RTS/2009/SRL-1990.pdf}
+  \item Mike Jones, \emph{What Really Happened on Mars?}
+  \href{https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_short_version.html}{cs.unc.edu/\~{}anderson/.../mars\_pathfinder\_short\_version}
+  \item Joseph Yiu, \emph{The Definitive Guide to the ARM Cortex-M3} (cap.\ del NVIC).
+  \href{https://people.eecs.berkeley.edu/~prabal/teaching/resources/eecs373/Definitive_Guide_to_ARM_Cortex-M3.pdf}{people.eecs.berkeley.edu/.../Definitive\_Guide\_to\_ARM\_Cortex-M3.pdf}
+  \item Atmel/Microchip, \emph{SAM3X / SAM3A Series Datasheet} (Timer Counter en modo
+  \emph{waveform}, cap.\,37).
+  \href{https://ww1.microchip.com/downloads/en/devicedoc/atmel-11057-32-bit-cortex-m3-microcontroller-sam3x-sam3a_datasheet.pdf}{microchip.com/.../atmel-11057-...-sam3x-sam3a\_datasheet.pdf}
+\end{itemize}
