@@ -1,0 +1,41 @@
+name: "💡 Propuesta de contenido"
+description: Sugiere una mejora, ampliación o un tema nuevo para los apuntes.
+title: "[Propuesta] "
+labels: ["propuesta"]
+body:
+  - type: dropdown
+    id: capitulo
+    attributes:
+      label: Capítulo o sección relacionada
+      options:
+        - "Cap. 1 - Metodología"
+        - "Cap. 2 - Modelado de sistemas y sensores"
+        - "Cap. 3 - EMC / PCB"
+        - "Cap. 4 - Electrónica de potencia"
+        - "Cap. 5 - Sistemas de tiempo real"
+        - "Cap. 6 - Aritmética"
+        - "Cap. 7 - Función de transferencia"
+        - "Cap. 8 - Estabilidad"
+        - "Cap. 9 - PID digital"
+        - "Cap. 10 - Espacio de estados"
+        - "Cap. 11 - Realimentación"
+        - "Cap. 12 - Observadores"
+        - "Cap. 13 - Control óptimo"
+        - "Apéndice A - Funciones Arduino Due"
+        - "Todo el documento / no aplica a un capítulo concreto"
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: ¿Qué añadirías o cambiarías?
+      description: Describe el contenido, ejemplo o explicación que echas en falta.
+    validations:
+      required: true
+  - type: textarea
+    id: motivacion
+    attributes:
+      label: ¿Por qué crees que sería útil?
+      description: >-
+        ¿Aclara algo que cuesta entender? ¿Es una aplicación práctica que falta? ¿Conecta con
+        otro capítulo?

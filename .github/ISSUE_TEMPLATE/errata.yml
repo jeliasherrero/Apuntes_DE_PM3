@@ -1,0 +1,48 @@
+name: "🐛 Errata o error"
+description: Reporta un error, errata o dato incorrecto en los apuntes.
+title: "[Errata] "
+labels: ["errata"]
+body:
+  - type: dropdown
+    id: capitulo
+    attributes:
+      label: Capítulo o sección
+      description: ¿En qué parte del documento está el error?
+      options:
+        - "Cap. 1 - Metodología"
+        - "Cap. 2 - Modelado de sistemas y sensores"
+        - "Cap. 3 - EMC / PCB"
+        - "Cap. 4 - Electrónica de potencia"
+        - "Cap. 5 - Sistemas de tiempo real"
+        - "Cap. 6 - Aritmética"
+        - "Cap. 7 - Función de transferencia"
+        - "Cap. 8 - Estabilidad"
+        - "Cap. 9 - PID digital"
+        - "Cap. 10 - Espacio de estados"
+        - "Cap. 11 - Realimentación"
+        - "Cap. 12 - Observadores"
+        - "Cap. 13 - Control óptimo"
+        - "Apéndice A - Funciones Arduino Due"
+        - "Otro / no lo sé"
+    validations:
+      required: true
+  - type: input
+    id: ubicacion
+    attributes:
+      label: Página, sección o ecuación concreta
+      description: >-
+        Cuanto más preciso, más fácil de localizar (por ejemplo, "sección 5.4.2, segundo
+        párrafo" o "ecuación 2.3").
+      placeholder: "p. ej. Sección 5.5, ejemplo de análisis de tiempos de respuesta"
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción del error
+      description: ¿Qué pone el texto y qué debería poner? Si puedes, explica por qué.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Corrección propuesta (opcional)
+      description: Si ya sabes cuál sería el texto o la fórmula correcta, indícalo aquí.
