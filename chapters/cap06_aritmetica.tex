@@ -132,6 +132,25 @@ $11$, luego $14\ldots$: el número de dígitos necesario \textbf{no converge}, c
 mientras el algoritmo siga ejecutándose.
 \end{ejbox}
 
+\begin{notabox}[title={Un \emph{gotcha} muy real: el producto que no cabe}]
+La fila de multiplicación de la tabla anterior no es solo una curiosidad teórica: es la causa de
+uno de los errores más comunes en programación embebida. Multiplicar dos enteros de 16 bits
+(\texttt{int16\_t}) da, en general, un resultado que necesita \textbf{32 bits} para
+representarse exactamente ($m+n=16+16=32$) --- aunque cada operando por separado cupiera de
+sobra en 16. Si el resultado se guarda de vuelta en un \texttt{int16\_t} (o si el propio
+compilador realiza la multiplicación en 16 bits antes de asignarlo a una variable más ancha), la
+parte alta se pierde \textbf{sin ningún aviso}: ni excepción, ni advertencia del compilador con
+las opciones por defecto.
+
+A diferencia del \emph{wrapping} de la \cref{sec:sat-desbordamiento} --- que es un
+desbordamiento del \textbf{resultado final} de una operación bien planteada ---, este es un
+desbordamiento de un \textbf{resultado intermedio}, que puede aparecer dentro de cualquier
+expresión con varias operaciones aunque el resultado final sí quepa perfectamente en el tipo
+declarado. La solución habitual es forzar explícitamente el ensanchamiento antes de multiplicar
+(por ejemplo, \texttt{(int32\_t)a * b} en C/C++, no \texttt{a * b} seguido de una conversión),
+tal como se hace, precisamente, en el acumulador de 32 bits del \cref{lst:escalado-v2}.
+\end{notabox}
+
 \section{Sistemas de numeración en el computador}
 \label{sec:sistemas-numeracion}
 
@@ -220,7 +239,8 @@ A diferencia de la coma fija, en coma flotante \textbf{no se puede operar direct
 igualar primero el exponente de ambos operandos, desplazando la mantisa del que tenga el
 exponente menor (con la consiguiente pérdida de dígitos por la derecha), y solo entonces sumar
 las mantisas ya alineadas. Si el resultado no cabe en la mantisa disponible, se redondea; si se
-desborda el rango del exponente, se satura.
+desborda el rango del exponente, se genera un valor especial ($\pm\infty$), como se ve a
+continuación.
 \end{notabox}
 
 \begin{ejbox}[title={Suma en coma flotante decimal $\langle M4E{+}1\rangle$}]
@@ -247,69 +267,38 @@ fuera de la mantisa disponible: \textbf{desaparece por completo} de la suma, sin
 produzca ningún aviso de error.
 \end{ejbox}
 
-\section{Soluciones prácticas: escalado y tipos de datos}
-\label{sec:escalado-tipos}
+\begin{defbox}[title={Valores especiales: \texttt{NaN} e infinito}]
+Además de los números ``normales'', IEEE~754 reserva patrones de bits para representar
+\textbf{valores especiales}, resultado de operaciones sin resultado numérico válido:
 
-Frente al problema de la aritmética exacta, un sistema embebido dispone de dos estrategias:
-
-\begin{itemize}
-  \item \textbf{Punto flotante}: como se acaba de ver (\cref{sec:sistemas-numeracion}), permite
-  un rango dinámico muy amplio, a costa de requerir hardware específico (unidad de coma
-  flotante) o, si no existe, de una emulación por software mucho más lenta.
-  \item \textbf{Escalado} (\emph{scaling}): se trabaja en aritmética de punto fijo (enteros),
-  pero reescalando previamente las variables por un factor conocido. Por ejemplo, si la ley de
-  control es
-  \begin{equation}
-  u_k = \alpha\, e_k + \beta\, u_{k-1}, \qquad \alpha = 1{,}035,\ \beta = 0{,}640,
-  \end{equation}
-  y solo se dispone de aritmética entera, se elige un factor de escala (por ejemplo
-  $f=1000$) y se trabaja con los coeficientes escalados $\alpha' = 1035$, $\beta'=640$,
-  deshaciendo el escalado al final. El escalado es mucho más rápido en tiempo de ejecución que
-  la coma flotante, pero exige un análisis cuidadoso del rango de cada variable para evitar
-  desbordamiento.
-\end{itemize}
-
-\begin{notabox}[title={Error constante frente a error relativo}]
-La forma en que crece el error de cuantificación depende del sistema de numeración empleado:
 \begin{itemize}[nosep]
-  \item en \textbf{coma fija} (y, por tanto, en el escalado), el paso de cuantificación es
-  \textbf{constante} en toda la escala: el error absoluto no depende de la magnitud
-  representada, pero el error \emph{relativo} es mucho mayor para los valores pequeños que para
-  los grandes;
-  \item en \textbf{coma flotante} ocurre justo lo contrario: la mantisa mantiene siempre el mismo
-  número de dígitos significativos, así que el error \emph{relativo} es aproximadamente
-  constante, pero el error \textbf{absoluto} crece con la magnitud del número (con $r=10$ y
-  $\operatorname{dig}(m)=2$: el error absoluto pasa de $1$ cerca de $00\cdot10^{00}$ a
-  $1\cdot10^{99}$ cerca de $99\cdot10^{99}$).
+  \item $\pm\infty$: aparece al desbordar el rango del exponente (por ejemplo, un número muy
+  grande dividido por uno muy pequeño), o al dividir un valor no nulo entre cero.
+  \item \texttt{NaN} (\emph{Not a Number}): aparece en operaciones sin resultado numérico
+  definido, como $0/0$, $\infty-\infty$ o la raíz cuadrada de un número negativo.
 \end{itemize}
-Conviene tenerlo en cuenta tanto al elegir el factor de escala como, en su caso, la precisión de
-la coma flotante.
-\end{notabox}
 
-\begin{table}[htb]
-\centering
-\begin{tabular}{@{}lccl@{}}
-\toprule
-Tipo (Arduino Due) & $r$ & $k$ (bits) & Rango \\
-\midrule
-\texttt{byte} & 2 & 8 & $[0,\ 255]$ \\
-\texttt{short} & 2 & 16 & $[-32\,768,\ 32\,767]$ \\
-\texttt{int} / \texttt{long} & 2 & 32 & $[-2\,147\,483\,648,\ 2\,147\,483\,647]$ \\
-\texttt{float} & 2 & 32 & $\pm3{,}4028235\cdot10^{38}$ ($n_f{=}23$, $n_e{=}8$) \\
-\texttt{double} & 2 & 64 & $\pm1{,}7976931\ldots\cdot10^{308}$
-($n_f{=}52$, $n_e{=}11$) \\
-\bottomrule
-\end{tabular}
-\caption{Tipos de datos disponibles en el Arduino Due (SAM3X8E) y su rango.}
-\label{tab:tipos-arduino}
-\end{table}
+Ambos son \textbf{contagiosos}: cualquier operación en la que interviene un \texttt{NaN} da
+como resultado otro \texttt{NaN}, y --- a diferencia de cualquier otro valor --- un \texttt{NaN}
+ni siquiera es igual a sí mismo (\texttt{NaN == NaN} es \textbf{falso}); es, de hecho, la forma
+estándar de detectarlo cuando no se dispone de \texttt{isnan()}.
+\end{defbox}
 
-\begin{notabox}[title={\texttt{float} en el Arduino Due: 32 veces más lento}]
-El SAM3X8E \textbf{no} tiene unidad de coma flotante (FPU) de hardware: cada operación con
-\texttt{float} se emula por software, con un coste de tiempo de ejecución del orden de
-\textbf{32 veces mayor} que la misma operación con \texttt{int}. En un lazo de control con un
-periodo de muestreo ajustado (\cref{cap:tiemporeal}), esta diferencia puede ser determinante a
-la hora de elegir entre punto flotante y escalado.
+\begin{notabox}[title={Por qué esto es peligroso en un lazo de control}]
+Ninguna de las dos situaciones anteriores genera un error en tiempo de ejecución: el programa
+sigue funcionando con total normalidad, solo que a partir de ese instante produce basura. En una
+ley de control recursiva como las de este capítulo, donde $u_k$ se calcula a partir de
+$u_{k-1}$ (\cref{sec:aritmetica-exacta}), basta con que \textbf{una sola} lectura anómala del
+sensor cuele un \texttt{NaN} o un $\infty$ para que el estado quede contaminado de forma
+\textbf{permanente}: todas las iteraciones futuras heredan el contagio, sin que ni el compilador
+ni el propio microcontrolador emitan ningún aviso. Conviene comprobar explícitamente el dato de
+entrada (\texttt{isnan()}/\texttt{isinf()} de \texttt{<math.h>}, ya disponibles en el entorno de
+Arduino) antes de incorporarlo al estado del regulador.
+
+Este riesgo --- inexistente en aritmética de enteros, donde \textbf{todo} patrón de bits
+representa siempre algún número válido, nunca un valor ``inválido'' --- es un argumento más,
+junto a la velocidad (\cref{sec:escalado-tipos}), a favor del escalado en punto fijo en los
+lazos de control más críticos.
 \end{notabox}
 
 \section{Truncamiento y redondeo}
@@ -402,6 +391,105 @@ completamente distintos:
   algún mecanismo de contención del rango.
 \end{itemize}
 \end{ejbox}
+
+\section{Soluciones prácticas: escalado y tipos de datos}
+\label{sec:escalado-tipos}
+
+Frente al problema de la aritmética exacta, un sistema embebido dispone de dos estrategias:
+
+\begin{itemize}
+  \item \textbf{Punto flotante}: como se ha visto (\cref{sec:sistemas-numeracion}), permite
+  un rango dinámico muy amplio, a costa de requerir hardware específico (unidad de coma
+  flotante) o, si no existe, de una emulación por software mucho más lenta.
+  \item \textbf{Escalado} (\emph{scaling}): se trabaja en aritmética de punto fijo (enteros),
+  pero reescalando previamente las variables por un factor conocido. Por ejemplo, si la ley de
+  control es
+  \begin{equation}
+  u_k = \alpha\, e_k + \beta\, u_{k-1}, \qquad \alpha = 1{,}035,\ \beta = 0{,}640,
+  \end{equation}
+  y solo se dispone de aritmética entera, se elige un factor de escala (por ejemplo
+  $f=1000$) y se trabaja con los coeficientes escalados $\alpha' = 1035$, $\beta'=640$,
+  deshaciendo el escalado al final. El escalado es mucho más rápido en tiempo de ejecución que
+  la coma flotante, pero exige un análisis cuidadoso del rango de cada variable para evitar
+  desbordamiento.
+\end{itemize}
+
+\begin{notabox}[title={Error constante frente a error relativo}]
+La forma en que crece el error de cuantificación depende del sistema de numeración empleado:
+\begin{itemize}[nosep]
+  \item en \textbf{coma fija} (y, por tanto, en el escalado), el paso de cuantificación es
+  \textbf{constante} en toda la escala: el error absoluto no depende de la magnitud
+  representada, pero el error \emph{relativo} es mucho mayor para los valores pequeños que para
+  los grandes;
+  \item en \textbf{coma flotante} ocurre justo lo contrario: la mantisa mantiene siempre el mismo
+  número de dígitos significativos, así que el error \emph{relativo} es aproximadamente
+  constante, pero el error \textbf{absoluto} crece con la magnitud del número (con $r=10$ y
+  $\operatorname{dig}(m)=2$: el error absoluto pasa de $1$ cerca de $00\cdot10^{00}$ a
+  $1\cdot10^{99}$ cerca de $99\cdot10^{99}$).
+\end{itemize}
+Conviene tenerlo en cuenta tanto al elegir el factor de escala como, en su caso, la precisión de
+la coma flotante.
+\end{notabox}
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Tipo (Arduino Due) & $r$ & $k$ (bits) & Rango \\
+\midrule
+\texttt{byte} & 2 & 8 & $[0,\ 255]$ \\
+\texttt{short} & 2 & 16 & $[-32\,768,\ 32\,767]$ \\
+\texttt{int} / \texttt{long} & 2 & 32 & $[-2\,147\,483\,648,\ 2\,147\,483\,647]$ \\
+\texttt{float} & 2 & 32 & $\pm3{,}4028235\cdot10^{38}$ ($n_f{=}23$, $n_e{=}8$) \\
+\texttt{double} & 2 & 64 & $\pm1{,}7976931\ldots\cdot10^{308}$
+($n_f{=}52$, $n_e{=}11$) \\
+\bottomrule
+\end{tabular}
+\caption{Tipos de datos disponibles en el Arduino Due (SAM3X8E) y su rango.}
+\label{tab:tipos-arduino}
+\end{table}
+
+\begin{notabox}[title={\texttt{float} en el Arduino Due: 32 veces más lento}]
+El SAM3X8E \textbf{no} tiene unidad de coma flotante (FPU) de hardware: cada operación con
+\texttt{float} se emula por software, con un coste de tiempo de ejecución del orden de
+\textbf{32 veces mayor} que la misma operación con \texttt{int}. En un lazo de control con un
+periodo de muestreo ajustado (\cref{cap:tiemporeal}), esta diferencia puede ser determinante a
+la hora de elegir entre punto flotante y escalado.
+\end{notabox}
+
+\subsection{Funciones no elementales sin FPU: tablas y CORDIC}
+
+Todo lo anterior asume que la ley de control es una combinación de sumas y productos --- el caso
+más habitual, pero no el único. Algunos diseños necesitan evaluar una función \textbf{no
+elemental} (seno, coseno, raíz cuadrada, arcotangente\ldots) dentro del propio lazo, en
+\textbf{cada iteración}. Es un problema distinto del que resuelve la bisección del
+\cref{lst:alpha-biseccion}: allí el cálculo se hace \textbf{una sola vez}, fuera de línea, en una
+herramienta de diseño (Python); aquí la función hay que evaluarla \textbf{en tiempo real},
+dentro del propio microcontrolador, sin coma flotante ni, en muchos casos, multiplicador
+hardware.
+
+\begin{defbox}[title={Dos alternativas estándar}]
+\begin{itemize}[nosep]
+  \item \textbf{Tabla de consulta} (\emph{lookup table}, LUT): se precalculan, fuera de línea,
+  $N$ muestras de la función en su rango de interés y se almacenan como constantes en FLASH; en
+  tiempo de ejecución basta con localizar el intervalo correspondiente e \textbf{interpolar
+  linealmente} entre las dos muestras más cercanas --- solo sumas, productos y un
+  desplazamiento de bits para el índice, si $N$ es una potencia de dos. El error queda acotado
+  por la separación entre muestras: más tabla (más memoria) a cambio de más precisión.
+  \item \textbf{CORDIC} (\emph{COordinate Rotation DIgital Computer}): algoritmo iterativo que
+  calcula seno, coseno, módulo y fase (entre otras funciones) mediante una secuencia de
+  rotaciones vectoriales, cada una implementada \textbf{solo con sumas, restas y desplazamientos
+  de bits} --- sin multiplicar ni dividir. Cada iteración añade, aproximadamente, un bit de
+  precisión; algunos microcontroladores modernos incorporan incluso un CORDIC por hardware como
+  periférico dedicado.
+\end{itemize}
+\end{defbox}
+
+La elección entre ambas sigue el mismo compromiso que el resto del capítulo: la LUT es más
+rápida (una consulta y una interpolación) a costa de memoria FLASH, mientras que CORDIC no
+necesita apenas memoria pero exige más iteraciones (más tiempo de CPU) --- de nuevo, la decisión
+correcta depende del periodo de muestreo disponible, no de una preferencia abstracta por una u
+otra técnica.
 
 \section{Ejemplo práctico: el regulador de temperatura de Proyecto de Módulo 3}
 
@@ -569,3 +657,25 @@ nulo. La conclusión no es, por tanto, ``usa siempre enteros'': es que \textbf{e
 una decisión de aritmética solo se entiende comparándolo con el periodo de muestreo del sistema
 concreto}, no en abstracto.
 \end{resultbox}
+
+\section*{Referencias}
+
+Las secciones \emph{Cuantificación en la cadena de control}, \emph{Sistemas de numeración en el
+computador}, \emph{Truncamiento y redondeo} y \emph{Soluciones prácticas: escalado y tipos de
+datos} se han elaborado a partir del material de la asignatura y se han complementado con las
+siguientes fuentes:
+
+\begin{itemize}[nosep]
+  \item D. Goldberg, \emph{What Every Computer Scientist Should Know About Floating-Point
+  Arithmetic.} ACM Computing Surveys, Vol.\,23, No.\,1, 1991, pp.\,5--48.
+  \href{https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html}{docs.oracle.com/.../ncg\_goldberg.html}
+  \item Wikipedia, \emph{Rounding} (redondeo al par más cercano).
+  \href{https://en.wikipedia.org/wiki/Rounding}{en.wikipedia.org/wiki/Rounding}
+  \item All About Circuits, \emph{Fixed-Point Representation: The Q Format and Addition
+  Examples.}
+  \href{https://www.allaboutcircuits.com/technical-articles/fixed-point-representation-the-q-format-and-addition-examples/}{allaboutcircuits.com/.../fixed-point-representation-the-q-format-and-addition-examples}
+  \item B. W. Bomar, \emph{Finite Wordlength Effects}, en \emph{Digital Signal Processing
+  Handbook} (eds. V. K. Madisetti y D. B. Williams). CRC Press, 1999 (ciclos límite por
+  cuantificación).
+  \href{https://dsp-book.narod.ru/DSPMW/03.PDF}{dsp-book.narod.ru/DSPMW/03.PDF}
+\end{itemize}
