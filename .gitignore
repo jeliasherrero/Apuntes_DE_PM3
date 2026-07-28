@@ -22,6 +22,7 @@
 *.gls
 *.glg
 *.glsdefs
+.claude
 *.ist
 *.acn
 *.acr
