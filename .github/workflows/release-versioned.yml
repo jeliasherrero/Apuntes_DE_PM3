@@ -1,0 +1,45 @@
+name: Crear versión archivable
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Número de versión (sin la "v", p.ej. 1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  tag-and-release:
+    name: Crear tag, compilar y publicar release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Crear y empujar el tag v${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "v${{ inputs.version }}"
+          git push origin "v${{ inputs.version }}"
+
+      - name: Compilar DE_PM3_Apuntes.tex
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: DE_PM3_Apuntes.tex
+          latexmk_use_xelatex: true
+
+      - name: Publicar release v${{ inputs.version }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: "v${{ inputs.version }}"
+          name: "Versión v${{ inputs.version }}"
+          body: |
+            Versión archivada de los apuntes (v${{ inputs.version }}), generada
+            automáticamente desde CI (commit ${{ github.sha }}).
+          files: DE_PM3_Apuntes.pdf

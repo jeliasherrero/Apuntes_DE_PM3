@@ -1,0 +1,24 @@
+{
+  "title": "Diseño Electrónico y Proyecto de Módulo 3: Apuntes de las asignaturas",
+  "version": "1.1",
+  "upload_type": "lesson",
+  "creators": [
+    {
+      "name": "Herrero Jaraba, J. Elías",
+      "affiliation": "Universidad de Zaragoza"
+    }
+  ],
+  "description": "<p>Apuntes de las asignaturas de primer curso del Máster Universitario en Ingeniería Industrial (Escuela de Ingeniería y Arquitectura, Universidad de Zaragoza) <strong>Diseño Electrónico</strong> y <strong>Proyecto de Módulo 3: Diseño Electrónico, Mecánico y Automático de una Máquina Industrial</strong>. Documento de consulta que desarrolla la metodología de diseño electrónico (modelado, sensórica, acondicionamiento de señal, aritmética del computador y control digital embebido en tiempo real) sobre dos aplicaciones físicas de referencia usadas en las prácticas de la asignatura.</p>",
+  "access_right": "open",
+  "license": "CC-BY-SA-4.0",
+  "language": "spa",
+  "keywords": [
+    "diseño electrónico",
+    "ingeniería industrial",
+    "control digital",
+    "sistemas de tiempo real",
+    "instrumentación electrónica",
+    "Arduino",
+    "material docente"
+  ]
+}
