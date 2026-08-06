@@ -1,0 +1,40 @@
+name: Compilar apuntes
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Compilar PDF con xelatex
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Compilar DE_PM3_Apuntes.tex
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: DE_PM3_Apuntes.tex
+          latexmk_use_xelatex: true
+
+      - name: Subir el PDF resultante como artefacto (30 días, para depuración rápida)
+        uses: actions/upload-artifact@v7
+        with:
+          name: DE_PM3_Apuntes
+          path: DE_PM3_Apuntes.pdf
+          retention-days: 30
+
+      - name: Publicar el PDF en la release "latest" (enlace permanente)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: "Última compilación (main)"
+          body: |
+            PDF generado automáticamente a partir del último push a `main`
+            (commit ${{ github.sha }}). Se sobrescribe en cada push.
+          files: DE_PM3_Apuntes.pdf
