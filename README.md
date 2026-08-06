@@ -1,5 +1,7 @@
 # Apuntes_DE_PM3
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21822856.svg)](https://doi.org/10.5281/zenodo.21822856)
+
 ## Sobre estos apuntes
 
 Este repositorio contiene los apuntes de **Diseño Electrónico** y **Proyecto de Módulo 3:
