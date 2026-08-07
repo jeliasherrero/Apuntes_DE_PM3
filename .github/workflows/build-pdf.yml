@@ -29,6 +29,13 @@ jobs:
           path: DE_PM3_Apuntes.pdf
           retention-days: 30
 
+      - name: Mover el tag "latest" al commit actual
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f latest
+          git push origin latest --force
+
       - name: Publicar el PDF en la release "latest" (enlace permanente)
         uses: softprops/action-gh-release@v3
         with:

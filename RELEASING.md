@@ -11,9 +11,17 @@ El workflow `.github/workflows/build-pdf.yml` se dispara **solo con pushes direc
 `main`**. Compila el documento y:
 
 - sube el PDF como *artifact* de GitHub Actions (disponible 30 días, para depuración rápida);
+- mueve el tag `latest` al commit actual (`git tag -f latest` + push forzado), para que el
+  grafo de commits refleje siempre dónde está realmente esa release;
 - lo publica también en la release fija `latest`, que se sobrescribe en cada push y da un
   enlace de descarga permanente:
-  `https://github.com/jeliasherrero/Apuntes_DE_PM3/releases/latest/download/DE_PM3_Apuntes.pdf`.
+  `https://github.com/jeliasherrero/Apuntes_DE_PM3/releases/download/latest/DE_PM3_Apuntes.pdf`.
+
+**Importante**: usa siempre esa URL exacta (con `download/latest/`, tag explícito), no
+`.../releases/latest/download/...` --- esa segunda forma apunta a la release publicada más
+recientemente *en el tiempo*, que puede dejar de ser `latest` en cuanto se publique una
+versión archivable (paso 2 más abajo). Es el enlace que debe usarse en Moodle o en cualquier
+sitio donde se quiera apuntar siempre a la última compilación de `main`.
 
 No hace falta hacer nada para esto: ocurre solo. **No** representa una "versión" citable —
 es simplemente la vista previa más reciente del documento.
