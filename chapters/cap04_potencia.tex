@@ -55,6 +55,59 @@ de pulsos (PWM)}: un bloque PWM genera una señal digital de ciclo de servicio $
 \end{tikzpicture}
 \end{center}
 
+\section{Por qué conmutación: el coste de la zona lineal}
+
+Antes de entrar en el catálogo de dispositivos semiconductores de potencia, conviene detenerse
+en una pregunta previa: ¿por qué generar $V_{RL}$ mediante PWM (encendiendo y apagando un
+interruptor) en lugar de, simplemente, usar el propio transistor como una resistencia variable
+--- polarizándolo en su \textbf{zona lineal} (o activa) para dosificar la tensión o la corriente
+que llega a la carga, igual que un potenciómetro? Es la forma más intuitiva de imaginar un
+regulador, y es exactamente la que hay que evitar en electrónica de potencia.
+
+La razón es la potencia que el propio transistor tendría que disipar. En cualquier punto de
+funcionamiento, la potencia disipada en el dispositivo es
+
+\begin{equation}
+P = v\cdot i,
+\end{equation}
+
+el producto de la tensión que cae en él por la corriente que lo atraviesa. El circuito externo
+(la fuente de alimentación y la carga) impone una \textbf{recta de carga}: el conjunto de puntos
+$(v,i)$ físicamente alcanzables. La \cref{fig:zona-lineal} sitúa esa recta de carga junto a
+varias curvas de potencia constante ($v\cdot i=\text{cte}$, hipérbolas):
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/por_que_evitar_zona_lineal.png}
+\caption{La recta de carga cruza una hipérbola de potencia alta justo en la zona lineal (donde
+$v$ e $i$ son ambos significativos), y solo hipérbolas de potencia baja cerca de los dos
+extremos: corte ($i\approx 0$) y saturación ($v\approx 0$).}
+\label{fig:zona-lineal}
+\end{figure}
+
+En los dos extremos de la recta de carga --- \textbf{corte} ($i\approx 0$, el interruptor
+abierto) y \textbf{saturación} ($v\approx 0$, el interruptor cerrado) --- uno de los dos
+factores del producto $v\cdot i$ es prácticamente nulo, así que $P\approx 0$: el transistor
+apenas disipa, sea cual sea la corriente o la tensión que maneje la carga. En cualquier punto
+intermedio de la recta de carga (la zona lineal), $v$ e $i$ son \textbf{ambos} significativos a
+la vez, y el producto --- la potencia disipada en el propio transistor, no entregada a la carga
+--- puede llegar a ser enorme.
+
+\begin{notabox}[title={Un ejemplo numérico}]
+Con $24\,\mathrm{V}$ de alimentación y una carga que necesita $12\,\mathrm{V}$ a $2\,\mathrm{A}$:
+en \textbf{conmutación}, el interruptor solo pasa por $v\approx 0$ (con $i=2\,\mathrm{A}$) o por
+$i\approx 0$ (con $v=24\,\mathrm{V}$) --- disipación prácticamente nula en ambos casos. Usado
+como resistencia variable en zona lineal para caer los $12\,\mathrm{V}$ sobrantes, en cambio, el
+transistor disiparía él solo $12\,\mathrm{V}\times 2\,\mathrm{A}=24\,\mathrm{W}$ --- tanta
+potencia como la que consume la propia carga: la mitad de la energía se perdería en forma de
+calor.
+\end{notabox}
+
+Por eso todo convertidor de potencia --- DC-DC o CA-CA, con cualquiera de los dispositivos que
+se presentan en lo que resta del capítulo --- se construye conmutando interruptores entre corte
+y saturación, nunca manteniéndolos en zona lineal. La sección siguiente presenta el catálogo de
+dispositivos semiconductores que hacen ese papel de interruptor.
+
 \section{Dispositivos semiconductores de potencia}
 
 Todo convertidor de potencia --- ya sea DC-DC o CA-CA --- se construye a partir de un pequeño
@@ -77,33 +130,230 @@ encendido y su apagado.
 
 \subsection{Diodos}
 
-El \textbf{diodo} es el dispositivo de potencia más simple: no controlado, de corriente
-unidireccional y tensión de bloqueo unipolar. Conduce ($v_D\ge 0\Rightarrow$ ON) o bloquea
-($i\le 0\Rightarrow$ OFF) exclusivamente en función de la tensión y la corriente que ve, sin
-ninguna señal de control externa. Se emplea en todo el rango de potencias y frecuencias; según
-su velocidad de conmutación se distinguen diodos \emph{standard} ($<1\,\mathrm{kHz}$),
-\emph{fast} ($<25\,\mathrm{kHz}$), \emph{ultrafast} ($<200\,\mathrm{kHz}$) y Schottky (los más
-rápidos, con menor caída de tensión directa).
+El \textbf{diodo} es una unión PN con dos terminales, ánodo (A) y cátodo (K), y el dispositivo
+de potencia más simple: no controlado, de corriente unidireccional y tensión de bloqueo
+unipolar. Conduce ($v_D\ge 0\Rightarrow$ ON) o bloquea ($i\le 0\Rightarrow$ OFF) exclusivamente
+en función de la tensión y la corriente que ve, sin ninguna señal de control externa.
+
+La \cref{fig:diodo-iv} muestra su símbolo y su curva característica $i_D$-$v_D$. En bloqueo
+inverso ($v_D<0$) solo circula una corriente de fugas despreciable, hasta la tensión de ruptura
+$-V_{BR}$ (que en funcionamiento normal jamás debe alcanzarse). En conducción ($v_D\ge V_F$, con
+$V_F\approx 0{,}7\,\mathrm{V}$ en silicio o $\approx 0{,}3\,\mathrm{V}$ en Schottky) el diodo
+apenas cae tensión y conduce la corriente que le imponga el circuito externo.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[baseline=0pt]
+\draw (0,0) to[diode, l=$D$, *-*] (2.5,0);
+\node[font=\small] at (0,-0.4) {A};
+\node[font=\small] at (2.5,-0.4) {K};
+\end{tikzpicture}
+\hspace{1cm}
+\begin{tikzpicture}[>=Triangle, font=\small, baseline=0pt]
+\draw[->] (-3,0) -- (3,0) node[right]{$v_D$};
+\draw[->] (0,-2) -- (0,2.4) node[above]{$i_D$};
+\draw[thick] (0,-0.05) -- (-1.8,-0.05);
+\draw[thick] (-1.8,-0.05) -- (-1.85,-1.8);
+\node[font=\scriptsize] at (-1.8,0.3) {$-V_{BR}$};
+\draw[dashed] (-1.8,0) -- (-1.8,-1.8);
+\draw[thick] (0,0) -- (1.0,0.05);
+\draw[thick] (1.0,0.05) .. controls (1.15,0.3) and (1.25,1.2) .. (1.35,2.2);
+\draw[dashed] (1.0,0) -- (1.0,-0.3) node[below,font=\scriptsize]{$V_F$};
+\node[font=\scriptsize,align=center] at (2.1,1.0) {conducción\\($v_D\ge V_F$)};
+\node[font=\scriptsize,align=center] at (-2.3,1.3) {bloqueo\\($i_D\approx 0$)};
+\end{tikzpicture}
+\caption{Símbolo y curva característica $i_D$-$v_D$ del diodo.}
+\label{fig:diodo-iv}
+\end{figure}
+
+Se emplea en todo el rango de potencias y frecuencias; según su velocidad de conmutación se
+distinguen diodos \emph{standard} ($<1\,\mathrm{kHz}$), \emph{fast} ($<25\,\mathrm{kHz}$),
+\emph{ultrafast} ($<200\,\mathrm{kHz}$) y Schottky (los más rápidos, con menor caída de tensión
+directa).
+
+\begin{notabox}[title={El diodo (y el transistor) como interruptor ideal}]
+En los modelos de este capítulo --- como el puente completo de \cref{fig:full-bridge} --- los
+semiconductores de potencia se tratan como interruptores \textbf{ideales}: caída de tensión nula
+en conducción ($v=0$) y corriente nula en bloqueo ($i=0$), ignorando $V_F$ y las pérdidas de
+conmutación. Es una aproximación razonable siempre que $V_F$ sea pequeño frente a las tensiones
+del circuito de potencia; las pérdidas reales que introduce esa caída se recuperan más adelante
+en este mismo capítulo, en la sección de disipación térmica.
+\end{notabox}
 
 \subsection{Tiristores (SCR)}
 
-El \textbf{tiristor} o SCR (\emph{Silicon Controlled Rectifier}) es un dispositivo
-\textbf{semicontrolado}: la corriente es unidireccional, pero la tensión de bloqueo es bipolar.
-El encendido se controla aplicando un pulso de corriente $i_G$ en su puerta; una vez encendido,
-el apagado ya \textbf{no} se puede forzar por puerta --- ocurre de forma natural cuando la
-corriente por el dispositivo se anula (por ejemplo, al cruzar por cero una forma de onda
-alterna). Se utiliza en aplicaciones de \textbf{alta potencia} y \textbf{muy baja frecuencia}
+El \textbf{tiristor} o SCR (\emph{Silicon Controlled Rectifier}) es una estructura de cuatro
+capas semiconductoras alternadas P-N-P-N, con tres terminales: ánodo (A), cátodo (K) y puerta
+(G). Es un dispositivo \textbf{semicontrolado}: la corriente es unidireccional, pero la tensión
+de bloqueo es bipolar.
+
+La \cref{fig:tiristor-iv} muestra su símbolo y su curva característica. En bloqueo inverso
+($v_{AK}<0$) se comporta igual que un diodo. En bloqueo directo ($v_{AK}>0$, sin pulso de
+puerta) el tiristor sigue sin conducir, incluso mucho más allá de donde lo haría un diodo, hasta
+una tensión de \textbf{ruptura directa} $V_{BO}$ muy elevada --- alcanzarla de forma natural
+supone perder el control del disparo, y se evita en el diseño. La forma normal de encenderlo es
+aplicar un pulso de corriente $i_G$ en la puerta: eso hace que conduzca a una tensión $v_{AK}$
+mucho menor ($V_{TO}$, del orden de $1$--$2\,\mathrm{V}$), igual que un diodo. Una vez
+encendido, el tiristor queda \textbf{enclavado} (\emph{latched}): la puerta pierde el control, y
+el apagado ya \textbf{no} se puede forzar por ella --- ocurre de forma natural cuando la
+corriente por el dispositivo cae por debajo de la \textbf{corriente de mantenimiento} $I_H$ (por
+ejemplo, al cruzar por cero una forma de onda alterna).
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[baseline=0pt]
+\draw (0,0) to[thyristor, l=$SCR$, *-*] (2.5,0);
+\node[font=\small] at (0,-0.4) {A};
+\node[font=\small] at (2.5,-0.4) {K};
+\end{tikzpicture}
+\hspace{1cm}
+\begin{tikzpicture}[>=Triangle, font=\small, baseline=0pt]
+\draw[->] (-3,0) -- (3,0) node[right]{$v_{AK}$};
+\draw[->] (0,-2) -- (0,2.4) node[above]{$i_A$};
+\draw[thick] (0,-0.05) -- (-1.8,-0.05);
+\draw[thick] (-1.8,-0.05) -- (-1.85,-1.8);
+\draw[thick,dashed] (0,0) -- (2.3,0.15);
+\draw[thick,dashed] (2.3,0.15) .. controls (2.4,0.5) and (2.42,1.3) .. (2.45,2.2);
+\node[font=\scriptsize] at (2.3,-0.35) {$V_{BO}$};
+\draw[dashed] (2.3,0) -- (2.3,-0.25);
+\draw[thick] (0,0) -- (0.9,0.08);
+\draw[thick] (0.9,0.08) .. controls (1.0,0.4) and (1.05,1.2) .. (1.1,2.2);
+\draw[dashed] (0.9,0) -- (0.9,-0.25) node[below,font=\scriptsize]{$V_{TO}$};
+\filldraw (0.92,0.35) circle (1.2pt);
+\draw[dotted] (0,0.35) -- (0.92,0.35) node[left,font=\scriptsize,xshift=-0.65cm]{$I_H$};
+\node[font=\scriptsize,align=left] at (1.55,1.65) {con pulso\\de puerta};
+\node[font=\scriptsize,align=left] at (-2.6,1.3) {bloqueo\\inverso};
+\end{tikzpicture}
+\caption{Símbolo y curva característica del tiristor (SCR): sin pulso de puerta bloquea hasta
+$V_{BO}$ (línea discontinua); con pulso de puerta, conduce a partir de $V_{TO}\ll V_{BO}$.}
+\label{fig:tiristor-iv}
+\end{figure}
+
+\begin{defbox}[title={Parámetros de disparo y mantenimiento}]
+\begin{itemize}[nosep]
+  \item $I_{GT}$: corriente mínima de puerta necesaria para garantizar el disparo.
+  \item $I_H$ (\emph{holding current}): corriente mínima de ánodo por debajo de la cual el
+  tiristor se apaga espontáneamente.
+  \item $I_L$ (\emph{latching current}): corriente mínima de ánodo, justo después del disparo,
+  necesaria para que el tiristor quede realmente enclavado en conducción ($I_L>I_H$).
+\end{itemize}
+\end{defbox}
+
+Se utiliza en aplicaciones de \textbf{alta potencia} y \textbf{muy baja frecuencia}
 (tradicionalmente ligado a la red eléctrica, $<500\,\mathrm{Hz}$).
 
 \subsection{TRIAC}
 
 El \textbf{TRIAC} (\emph{Triode for Alternating Current}) equivale, funcionalmente, a dos SCR
-conectados en antiparalelo sobre un mismo chip: por eso puede conducir \textbf{corriente
-bidireccional}, lo que lo hace especialmente adecuado para controlar cargas alimentadas
-directamente en corriente alterna. Como el SCR, es semicontrolado --- se dispara con un pulso
-de corriente en la puerta y se apaga solo, al pasar la corriente por cero --- y se emplea en
-aplicaciones de potencia \textbf{media-baja} y \textbf{muy baja frecuencia}
+conectados en antiparalelo sobre un mismo chip, con tres terminales: MT1, MT2 (los dos
+terminales de potencia --- ya no ``ánodo'' y ``cátodo'', porque la corriente circula en ambos
+sentidos) y puerta (G). Por eso puede conducir \textbf{corriente bidireccional}, lo que lo hace
+especialmente adecuado para controlar cargas alimentadas directamente en corriente alterna.
+
+Como el SCR, es semicontrolado --- se dispara con un pulso de corriente en la puerta y se apaga
+solo, al pasar la corriente por cero --- pero su curva característica (\cref{fig:triac-iv}) es
+\textbf{simétrica}: el mismo comportamiento de disparo y bloqueo del SCR se repite, en espejo,
+en el tercer cuadrante ($v,i<0$).
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[baseline=0pt]
+\draw (0,0) to[triac, l=$TRIAC$, *-*] (2.5,0);
+\node[font=\small] at (0,-0.4) {MT1};
+\node[font=\small] at (2.5,-0.4) {MT2};
+\end{tikzpicture}
+\hspace{1cm}
+\begin{tikzpicture}[>=Triangle, font=\small, baseline=0pt]
+\draw[->] (-3,0) -- (3,0) node[right,font=\small]{$v_{MT2,MT1}$};
+\draw[->] (0,-2.4) -- (0,2.4) node[above,font=\small]{$i$};
+\draw[thick] (0,0) -- (0.9,0.08);
+\draw[thick] (0.9,0.08) .. controls (1.0,0.4) and (1.05,1.2) .. (1.1,2.2);
+\draw[thick,dashed] (0,0) -- (2.3,0.15);
+\draw[thick,dashed] (2.3,0.15) .. controls (2.4,0.5) and (2.42,1.3) .. (2.45,2.2);
+\draw[thick] (0,0) -- (-0.9,-0.08);
+\draw[thick] (-0.9,-0.08) .. controls (-1.0,-0.4) and (-1.05,-1.2) .. (-1.1,-2.2);
+\draw[thick,dashed] (0,0) -- (-2.3,-0.15);
+\draw[thick,dashed] (-2.3,-0.15) .. controls (-2.4,-0.5) and (-2.42,-1.3) .. (-2.45,-2.2);
+\node[font=\scriptsize] at (1.7,0.9) {I};
+\node[font=\scriptsize] at (-1.7,-0.9) {III};
+\end{tikzpicture}
+\caption{Símbolo y curva característica del TRIAC: la misma curva del tiristor, repetida en
+ambos cuadrantes I y III.}
+\label{fig:triac-iv}
+\end{figure}
+
+\begin{notabox}[title={Los cuatro cuadrantes de disparo}]
+Según el signo de $v_{MT2,MT1}$ y el signo del pulso de puerta, hay cuatro combinaciones
+posibles de disparo (I+, I--, III+, III--). No todas son igual de sensibles: I+ y III-- exigen
+la menor corriente de puerta, y son las que se usan casi siempre en la práctica; el cuadrante
+III+ es el menos sensible y se evita siempre que el circuito de disparo lo permita.
+\end{notabox}
+
+Se emplea en aplicaciones de potencia \textbf{media-baja} y \textbf{muy baja frecuencia}
 ($<500\,\mathrm{Hz}$).
+
+\subsection{MOSFET de potencia}
+
+El \textbf{MOSFET} (\emph{Metal-Oxide-Semiconductor Field-Effect Transistor}) es, a diferencia
+de los tres dispositivos anteriores, un dispositivo \textbf{totalmente controlado}: tanto el
+encendido como el apagado se fuerzan mediante la señal de puerta, sin depender de que la
+corriente se anule por sí sola. Tiene tres terminales: puerta (G), drenador (D) y fuente (S). La
+puerta está aislada del canal por una fina capa de óxido, así que en régimen permanente
+prácticamente no circula corriente de puerta --- solo la necesaria para cargar y descargar su
+capacidad parásita en cada conmutación --- a diferencia del tiristor o el TRIAC, que necesitan
+un pulso de \textbf{corriente} de puerta para dispararse. El MOSFET, en cambio, se controla por
+\textbf{tensión}: $v_{GS}$.
+
+La \cref{fig:mosfet-iv} muestra su símbolo y su curva característica $i_D$-$v_{DS}$. Por debajo
+de la tensión umbral ($v_{GS}<V_{th}$) el canal no se forma y el dispositivo bloquea, igual que
+un interruptor abierto. Por encima del umbral ($v_{GS}>V_{th}$) el canal conduce como una
+resistencia pequeña $R_{DS(on)}$, con una relación $i_D$-$v_{DS}$ prácticamente lineal en la
+zona de trabajo habitual de conmutación --- de ahí que la potencia disipada en conducción se
+calcule, igual que en una resistencia, como $R_{DS(on)}\cdot i_D^2$.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[baseline=0pt]
+\draw (0,0) node[nmos](M){};
+\draw (M.gate) -- ++(-0.5,0) node[left,font=\small]{G};
+\draw (M.drain) node[above,font=\small]{D} -- ++(0.9,0) coordinate(dtop);
+\draw (M.source) node[below,font=\small]{S} -- ++(0.9,0) coordinate(dbot);
+\draw (dbot) to[diode] (dtop);
+\end{tikzpicture}
+\hspace{1cm}
+\begin{tikzpicture}[>=Triangle, font=\small, baseline=0pt]
+\draw[->] (-3,0) -- (3,0) node[right]{$v_{DS}$};
+\draw[->] (0,-2) -- (0,2.4) node[above]{$i_D$};
+\draw[thick,dashed] (0,0) -- (2.6,0.05);
+\draw[thick,dashed] (0,0) -- (-0.9,-0.08);
+\draw[thick,dashed] (-0.9,-0.08) .. controls (-1.0,-0.4) and (-1.05,-1.2) .. (-1.1,-2.2);
+\draw[thick] (-1.6,-2.2) -- (1.6,2.2);
+\node[font=\scriptsize,align=left] at (2.0,1.2) {ON\\($v_{GS}>V_{th}$)};
+\node[font=\scriptsize,align=left] at (1.7,-1.0) {OFF\\($v_{GS}<V_{th}$)};
+\node[font=\scriptsize,align=left] at (-2.6,-1.3) {diodo\\de cuerpo};
+\end{tikzpicture}
+\caption{Símbolo y curva característica $i_D$-$v_{DS}$ del MOSFET de potencia: bloquea para
+$v_{GS}<V_{th}$ (salvo por el diodo de cuerpo, que conduce en inversa) y conduce como una
+resistencia $R_{DS(on)}$ para $v_{GS}>V_{th}$.}
+\label{fig:mosfet-iv}
+\end{figure}
+
+\begin{notabox}[title={El diodo de cuerpo (\emph{body diode})}]
+La propia estructura interna del MOSFET incluye, de forma intrínseca, un diodo parásito entre
+fuente y drenador (\cref{fig:mosfet-iv}), que conduce en sentido inverso ($v_{DS}<0$)
+\textbf{independientemente} de la tensión de puerta. Esto permite que el dispositivo conduzca
+corriente en sentido inverso incluso estando apagado --- por ejemplo, durante los tiempos muertos
+del puente completo de \cref{fig:full-bridge} --- sin necesidad de un diodo de libre circulación
+externo. El diodo de cuerpo suele ser más lento y con más pérdidas que un diodo discreto
+\emph{fast} o \emph{ultrafast}, por lo que en aplicaciones exigentes se añade igualmente un diodo
+externo en paralelo, más rápido, para que sea este el que conduzca en la conmutación.
+\end{notabox}
+
+Gracias a no depender de portadores minoritarios almacenados (a diferencia del BJT o el IGBT),
+el MOSFET conmuta muy rápido y es el dispositivo totalmente controlado más rápido de los
+habituales, con frecuencias de conmutación que van de las decenas de kHz a varios MHz; a cambio,
+para tensiones y potencias altas su resistencia $R_{DS(on)}$ --- y con ella las pérdidas de
+conducción --- crece con rapidez, por lo que en esos rangos se prefiere el IGBT.
 
 \subsection{Clasificación de los dispositivos}
 
