@@ -56,6 +56,7 @@ de pulsos (PWM)}: un bloque PWM genera una señal digital de ciclo de servicio $
 \end{center}
 
 \section{Por qué conmutación: el coste de la zona lineal}
+\label{sec:zona-lineal}
 
 Antes de entrar en el catálogo de dispositivos semiconductores de potencia, conviene detenerse
 en una pregunta previa: ¿por qué generar $V_{RL}$ mediante PWM (encendiendo y apagando un
@@ -304,12 +305,19 @@ capacidad parásita en cada conmutación --- a diferencia del tiristor o el TRIA
 un pulso de \textbf{corriente} de puerta para dispararse. El MOSFET, en cambio, se controla por
 \textbf{tensión}: $v_{GS}$.
 
-La \cref{fig:mosfet-iv} muestra su símbolo y su curva característica $i_D$-$v_{DS}$. Por debajo
-de la tensión umbral ($v_{GS}<V_{th}$) el canal no se forma y el dispositivo bloquea, igual que
-un interruptor abierto. Por encima del umbral ($v_{GS}>V_{th}$) el canal conduce como una
-resistencia pequeña $R_{DS(on)}$, con una relación $i_D$-$v_{DS}$ prácticamente lineal en la
-zona de trabajo habitual de conmutación --- de ahí que la potencia disipada en conducción se
-calcule, igual que en una resistencia, como $R_{DS(on)}\cdot i_D^2$.
+La \cref{fig:mosfet-iv} muestra su símbolo y su curva característica $i_D$-$v_{DS}$ completa,
+para varios valores de $v_{GS}$ por encima del umbral. Por debajo de la tensión umbral
+($v_{GS}<V_{th}$) el canal no se forma y el dispositivo bloquea, igual que un interruptor
+abierto. Por encima del umbral, y para cada $v_{GS}$, la curva tiene dos tramos bien
+diferenciados:
+
+\begin{itemize}[nosep]
+  \item \textbf{zona óhmica} (o \emph{triodo}), para $v_{DS}$ pequeño: el canal se comporta como
+  una resistencia $R_{DS(on)}$, con $i_D$ prácticamente proporcional a $v_{DS}$;
+  \item \textbf{zona de saturación}, para $v_{DS}$ mayor: la corriente deja de crecer con
+  $v_{DS}$ y se mantiene aproximadamente constante, fijada por $v_{GS}$ --- cuanto mayor
+  $v_{GS}$, mayor esa corriente de saturación.
+\end{itemize}
 
 \begin{figure}[htb]
 \centering
@@ -320,27 +328,48 @@ calcule, igual que en una resistencia, como $R_{DS(on)}\cdot i_D^2$.
 \draw (M.source) node[below,font=\small]{S} -- ++(0.9,0) coordinate(dbot);
 \draw (dbot) to[diode] (dtop);
 \end{tikzpicture}
-\hspace{1cm}
+\hspace{1.2cm}
 \begin{tikzpicture}[>=Triangle, font=\small, baseline=0pt]
-\draw[->] (-3,0) -- (3,0) node[right]{$v_{DS}$};
-\draw[->] (0,-2) -- (0,2.4) node[above]{$i_D$};
-\draw[thick,dashed] (0,0) -- (2.6,0.05);
-\draw[thick,dashed] (0,0) -- (-0.9,-0.08);
-\draw[thick,dashed] (-0.9,-0.08) .. controls (-1.0,-0.4) and (-1.05,-1.2) .. (-1.1,-2.2);
-\draw[thick] (-1.6,-2.2) -- (1.6,2.2);
-\node[font=\scriptsize,align=left] at (2.0,1.2) {ON\\($v_{GS}>V_{th}$)};
-\node[font=\scriptsize,align=left] at (1.7,-1.0) {OFF\\($v_{GS}<V_{th}$)};
-\node[font=\scriptsize,align=left] at (-2.6,-1.3) {diodo\\de cuerpo};
+\draw[->] (-3.4,0) -- (3.8,0) node[right]{$v_{DS}$};
+\draw[->] (0,-3.6) -- (0,3.6) node[above]{$i_D$};
+\draw[very thick] plot[domain=0:1.0,smooth,samples=20] (\x,{1.0*\x-\x*\x/2});
+\draw[very thick] (1.0,0.5) -- (3.6,0.5);
+\node[font=\scriptsize] at (3.8,0.5) {$V_{GS1}$};
+\draw[very thick] plot[domain=0:1.8,smooth,samples=25] (\x,{1.8*\x-\x*\x/2});
+\draw[very thick] (1.8,1.62) -- (3.6,1.62);
+\node[font=\scriptsize] at (3.8,1.62) {$V_{GS2}$};
+\draw[very thick] plot[domain=0:2.4,smooth,samples=30] (\x,{2.4*\x-\x*\x/2});
+\draw[very thick] (2.4,2.88) -- (3.6,2.88);
+\node[font=\scriptsize] at (3.8,2.88) {$V_{GS3}$};
+\draw[dashed, gray!60] plot[domain=0:2.6,smooth,samples=30] (\x,{\x*\x/2});
+\node[font=\scriptsize,align=center,gray!40!black] at (0.55,2.55) {óhmica};
+\node[font=\scriptsize,align=center,gray!40!black] at (2.35,1.05) {saturación};
+\node[font=\scriptsize] at (-0.85,3.3) {$V_{GS3}\!>\!V_{GS2}\!>\!V_{GS1}\!>\!V_{th}$};
+\draw[very thick] (0,0) -- (-0.4,-0.05);
+\draw[very thick] (-0.4,-0.05) .. controls (-0.5,-0.7) and (-0.56,-2.3) .. (-0.62,-3.4);
+\node[font=\scriptsize,align=left] at (-2.3,-2.0) {diodo de cuerpo\\(en directa)};
+\draw[->,thin] (-1.65,-2.15) -- (-0.72,-2.85);
 \end{tikzpicture}
-\caption{Símbolo y curva característica $i_D$-$v_{DS}$ del MOSFET de potencia: bloquea para
-$v_{GS}<V_{th}$ (salvo por el diodo de cuerpo, que conduce en inversa) y conduce como una
-resistencia $R_{DS(on)}$ para $v_{GS}>V_{th}$.}
+\caption{Símbolo y curva característica $i_D$-$v_{DS}$ del MOSFET de potencia. Primer
+cuadrante: familia de curvas para $v_{GS}$ creciente, con zona óhmica y de saturación separadas
+por la parábola discontinua. Tercer cuadrante: el diodo de cuerpo conduce en directa para
+$v_{DS}<0$, con independencia de $v_{GS}$.}
 \label{fig:mosfet-iv}
 \end{figure}
 
+\begin{notabox}[title={Cuidado con el nombre: ``saturación'' no es el estado ON}]
+A diferencia del BJT (donde \emph{saturación} es precisamente el estado de baja caída de
+tensión, el equivalente a ON), en el MOSFET la \textbf{zona de saturación} es la de
+\textbf{corriente constante} --- y es, exactamente, la ``zona lineal'' que se explicó en
+\cref{sec:zona-lineal}: $v_{DS}$ e $i_D$ son ambos significativos a la vez, así que $P=v_{DS}
+i_D$ puede ser grande. El estado ON de conmutación de un MOSFET de potencia es la \textbf{zona
+óhmica}, cerca del origen ($v_{DS}\approx 0$); la zona de saturación solo se atraviesa
+brevemente durante la conmutación, nunca se mantiene en régimen permanente.
+\end{notabox}
+
 \begin{notabox}[title={El diodo de cuerpo (\emph{body diode})}]
 La propia estructura interna del MOSFET incluye, de forma intrínseca, un diodo parásito entre
-fuente y drenador (\cref{fig:mosfet-iv}), que conduce en sentido inverso ($v_{DS}<0$)
+fuente y drenador (\cref{fig:mosfet-iv}), que conduce en directa cuando $v_{DS}<0$
 \textbf{independientemente} de la tensión de puerta. Esto permite que el dispositivo conduzca
 corriente en sentido inverso incluso estando apagado --- por ejemplo, durante los tiempos muertos
 del puente completo de \cref{fig:full-bridge} --- sin necesidad de un diodo de libre circulación
@@ -558,6 +587,45 @@ permanente}.
 a una forma de onda triangular periódica en torno a un valor medio.}
 \end{figure}
 
+\subsection{Contenido armónico y su efecto aguas arriba}
+
+La corriente en régimen permanente de la figura anterior no es continua pura: lleva un rizado
+periódico a la frecuencia de conmutación $f_s=1/T_s$ (y sus múltiplos) que la propia bobina se
+encarga de \textbf{atenuar}. Se ve directamente en la ecuación diferencial: cuanto mayor la
+constante de tiempo $\tau=L/R$ frente al periodo $T_s$, menor el rizado que sobrevive, porque la
+bobina actúa como filtro paso-bajo frente al tren de pulsos de $V_{RL}$ --- exactamente lo que
+ocurre en el levitador de este documento: la propia carga suaviza la corriente que acaba
+circulando por el bus de continua, y el condensador de bus solo tiene que absorber un rizado ya
+bastante filtrado.
+
+¿Llega ese rizado a interferir con la red eléctrica? Si el bus de continua procede de rectificar
+la red, existe en principio un camino físico, pero en la práctica queda muy contenido: el
+condensador de bus presenta una impedancia muy baja a $f_s$ y sus múltiplos, así que esa
+corriente de alta frecuencia prefiere circular por él antes que remontar hacia el rectificador;
+si además el equipo debe cumplir normativa de compatibilidad electromagnética, se añade un
+filtro EMI (choke de modo común más condensadores X/Y) a la entrada, pensado precisamente para
+bloquear esa emisión conducida.
+
+\begin{notabox}[title={El verdadero problema de armónicos en red no es el puente}]
+Los límites normativos de armónicos en red (como los de la norma IEC 61000-3-2) no apuntan a
+estos armónicos de conmutación (decenas o cientos de kHz), sino a los armónicos de \textbf{baja
+frecuencia} (3\textsuperscript{er}, 5\textsuperscript{o}, 7\textsuperscript{o}\ldots de
+50\,Hz) que genera el propio \textbf{rectificador} de entrada, al consumir corriente en pulsos
+estrechos cerca del pico de cada semiciclo. Ese problema existe con independencia de lo que haga
+el puente completo aguas abajo, y es el que obliga a añadir corrección de factor de potencia
+(PFC) en equipos conectados a red.
+\end{notabox}
+
+\begin{notabox}[title={Caso extra: carga puramente resistiva}]
+Con una carga resistiva pura ($L=0$) no hay ningún filtrado: la corriente sigue exactamente la
+forma de la tensión PWM aplicada, así que \textbf{todo} el contenido armónico de conmutación se
+traslada, sin atenuar, a la corriente del bus de continua --- el caso más desfavorable posible
+en cuanto a rizado de alta frecuencia hacia el bus, precisamente por carecer del filtrado
+natural que sí aporta la bobina de una carga inductiva como la del levitador. El razonamiento
+sobre por qué normalmente no llega a afectar a la red (condensador de bus, filtro EMI) sigue
+siendo el mismo.
+\end{notabox}
+
 \subsection{Hipótesis de pequeño rizado y modelo promediado}
 
 Trabajar con la forma de onda triangular exacta de $I_L(t)$ es incómodo. Cuando la constante de
@@ -611,41 +679,31 @@ en continua es un cortocircuito, toda la tensión media cae en $R$:
 \subsection{Régimen transitorio: función de transferencia del convertidor}
 
 Para el diseño del lazo de control interesa además la dinámica \emph{transitoria}, es decir, la
-\FdT{} entre el ciclo de servicio $d(s)$ y la corriente de salida. Considérese el filtro de
-salida $LC$ con carga $R$:
-
-\begin{figure}[htb]
-\centering
-\begin{circuitikz}[scale=1, european]
-\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,3) to[L, l=$L$] (3,3);
-\draw (3,3) to[C, l=$C$] (3,0) -- (0,0);
-\draw (3,3) -- (5,3) to[R, l=$R$] (5,0) -- (3,0);
-\end{circuitikz}
-\caption{Modelo promediado del convertidor visto como una fuente de tensión $d(s)\,V_{CC}$
-atacando un filtro $LC$ con carga resistiva $R$.}
-\end{figure}
-
-Empleando el divisor de tensión formado por $Z_1=Ls$ y $Z_2 = R\,\big/(1+RCs)$,
+\FdT{} entre el ciclo de servicio $d(s)$ y la corriente $I_L(s)$ que circula por la carga
+inductiva. Partiendo de la ecuación diferencial de la carga ya vista,
 
 \begin{equation}
-V_R(s) = d(s)\,V_{CC}\cdot\frac{Z_2(s)}{Z_1(s)+Z_2(s)}
+V_{RL} = I_L R + L\,\frac{dI_L}{dt},
+\end{equation}
+
+y aproximando la tensión aplicada por su valor medio en el modelo promediado,
+$V_{RL}(s)\approx d(s)\,V_{CC}$, la transformada de Laplace da
+
+\begin{equation}
+d(s)\,V_{CC} = I_L(s)\,(Ls+R)
 \;\Longrightarrow\;
-I_R(s)\,R = d(s)\,V_{CC}\;\frac{R}{LCR\,s^2 + Ls + R},
+\boxed{\;\dfrac{I_L(s)}{d(s)} = \dfrac{V_{CC}}{Ls+R} = \dfrac{V_{CC}/R}{1+(L/R)\,s}\;}
 \end{equation}
 
-de donde la \FdT{} buscada, de \textbf{segundo orden}, resulta
-
-\begin{equation}
-\boxed{\;\dfrac{I_R(s)}{d(s)} = \dfrac{V_{CC}}{LCR\,s^2 + Ls + R}\;}
-\end{equation}
-
-En régimen permanente ($s\to 0$) esta expresión recupera el resultado ya obtenido,
-$\overline{I}_R = V_{CC}D/R$.
+Es una \FdT{} de \textbf{primer orden}, con ganancia estática $V_{CC}/R$ y constante de tiempo
+$\tau=L/R$ --- la misma constante de tiempo que ya apareció al plantear la hipótesis de pequeño
+rizado. En régimen permanente ($s\to 0$) se recupera el resultado ya obtenido,
+$\overline{I}_L = V_{CC}D/R$.
 
 \begin{figure}[htb]
 \centering
 \begin{tikzpicture}
-\begin{axis}[width=10cm,height=4cm,xlabel={$t$},ylabel={$I_R(t)$},xtick=\empty,ytick=\empty,
+\begin{axis}[width=10cm,height=4cm,xlabel={$t$},ylabel={$I_L(t)$},xtick=\empty,ytick=\empty,
   axis lines=left, legend pos=outer north east]
 \addplot[thick,blue,domain=0:8,samples=160]
   {0.4 + 0.025*sin(x*320) + 0.25/(1+exp(-3*(x-3)))};
@@ -666,6 +724,36 @@ El modelo promediado (HPR) no reproduce el rizado de conmutación, pero sí capt
 evolución del \textbf{valor medio} de la corriente, que es la variable relevante para el diseño
 del lazo de control de posición/velocidad/fuerza. Todo el diseño de control de los capítulos
 siguientes se apoya en este modelo promediado.
+\end{notabox}
+
+\begin{notabox}[title={Caso aparte: carga inductiva junto con una red R-C}]
+Si el convertidor incorpora además un condensador de salida --- habitual en convertidores DC-DC
+de propósito general, aunque no en el accionamiento directo de la bobina del levitador de este
+documento --- la carga vista por el puente ya no es solo $L,R$, sino un filtro $LC$ completo con
+$R$ a la salida:
+
+\begin{center}
+\begin{circuitikz}[scale=0.9, european]
+\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,2.6) to[L, l=$L$] (3,2.6);
+\draw (3,2.6) to[C, l=$C$] (3,0) -- (0,0);
+\draw (3,2.6) -- (5,2.6) to[R, l=$R$] (5,0) -- (3,0);
+\end{circuitikz}
+\end{center}
+
+Empleando el divisor de tensión formado por $Z_1=Ls$ y $Z_2=R\,\big/(1+RCs)$ (la propia red
+R-C),
+
+\begin{equation}
+V_R(s) = d(s)\,V_{CC}\cdot\frac{Z_2(s)}{Z_1(s)+Z_2(s)}
+\;\Longrightarrow\;
+\dfrac{I_R(s)}{d(s)} = \dfrac{V_{CC}}{LCR\,s^2+Ls+R}.
+\end{equation}
+
+A diferencia del caso $L,R$ anterior, esta \FdT{} es de \textbf{segundo orden}: el condensador
+añade un polo extra y, según los valores de $L$, $C$ y $R$, la respuesta puede llegar a
+presentar sobreoscilación --- algo que la respuesta puramente exponencial de un $L,R$ simple
+nunca muestra. En régimen permanente ($s\to0$) se recupera el mismo tipo de resultado que antes,
+$\overline{I}_R=V_{CC}D/R$.
 \end{notabox}
 
 \subsection{De la teoría al integrado: el driver de puente completo Allegro A4973}
@@ -766,8 +854,8 @@ Pin del A4973 & Conectado a & Efecto \\
 \midrule
 \texttt{LOGIC\_SUPPLY} & $+3\text{,}3\,\mathrm{V}$ (Arduino) & alimenta la lógica interna \\
 \texttt{LOAD\_SUPPLY} & $+12\,\mathrm{V}$ externa (CN1-1) & alimenta el puente que ataca la bobina \\
-\texttt{$\sim$EN} & Arduino \textbf{D9} (PWM) & ciclo de servicio $\Rightarrow$ \emph{magnitud} de $I_L$ \\
-\texttt{PHASE} & Arduino \textbf{D2} (digital) & nivel $\Rightarrow$ \emph{signo} de $I_L$ \\
+\texttt{$\sim$EN} & Arduino \textbf{pin 2} & ciclo de servicio $\Rightarrow$ \emph{magnitud} de $I_L$ \\
+\texttt{PHASE} & Arduino \textbf{pin 3} (digital) & nivel $\Rightarrow$ \emph{signo} de $I_L$ \\
 \texttt{$\sim$BRAKE} & fijo a $+3\text{,}3\,\mathrm{V}$ & frenado inactivo \\
 \texttt{MODE} & a masa a través de $R_1=10\,\mathrm{k}\Omega$ & decaimiento lento \\
 \texttt{REF}/\texttt{RC} & al mismo nudo, a masa a través de $R_1$ & limitador interno prácticamente al mínimo \\
@@ -778,9 +866,12 @@ Pin del A4973 & Conectado a & Efecto \\
 
 Con esta configuración, el esquema es exactamente el de \textbf{control por signo-magnitud}
 descrito arriba: el microcontrolador genera el PWM directamente sobre \texttt{$\sim$EN} (pin
-\textbf{D9}, que en el Arduino UNO dispone de salida de \emph{hardware PWM}) para fijar la
-magnitud de la corriente media por la bobina, y decide el sentido de la fuerza aplicada
-escribiendo un simple nivel alto/bajo en \textbf{D2} (\texttt{PHASE}). El modo de decaimiento
+\textbf{2}) para fijar la magnitud de la corriente media por la bobina, y decide el sentido de
+la fuerza aplicada escribiendo un simple nivel alto/bajo en \textbf{pin 3} (\texttt{PHASE}).
+Nótese que, de los dos, es el \textbf{pin 3} el que dispone de salida de \emph{hardware PWM} en
+el Arduino UNO ($\sim$3) --- el pin 2 no ---, así que la señal de \texttt{$\sim$EN} no puede
+generarse con el \texttt{analogWrite()} habitual sobre ese pin; el firmware debe encargarse de
+producirla por otra vía. El modo de decaimiento
 queda fijado por hardware en \emph{slow decay} mediante $R_1$, que también satura el limitador
 interno de corriente a un valor muy bajo --- en la práctica, la protección de sobrecorriente
 relevante en este diseño es la que impone el propio lazo de control por software, no el
@@ -789,7 +880,7 @@ limitador \emph{chopper} interno del A4973.
 \begin{notabox}
 Comparado con el puente completo ``de cuatro interruptores'' del
 \cref{sec:puente-completo-teoria}\footnote{Véase la \cref{fig:full-bridge} y el control por PWM
-bipolar.}, nótese que aquí \textbf{un único canal de PWM} (\texttt{$\sim$EN}, D9) basta para
+bipolar.}, nótese que aquí \textbf{un único canal de PWM} (\texttt{$\sim$EN}, pin 2) basta para
 controlar la magnitud, porque el propio integrado se encarga de que nunca se solapen las
 conducciones de una misma rama: el diseñador del sistema solo debe elegir, en cada instante, la
 pareja (magnitud, signo) que quiere aplicar a la bobina, exactamente como exige el modelo de
