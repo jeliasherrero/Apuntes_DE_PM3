@@ -23,6 +23,12 @@ teoría de control en tiempo continuo no contempla:
   número); este punto se desarrolla en el \cref{cap:aritmetica}.
 \end{itemize}
 
+De estos tres problemas, el objetivo de este capítulo es centrarse en el del
+\textbf{sincronismo}: cómo garantizar que el algoritmo de control se ejecute realmente con el
+periodo $T_s$ que exige su diseño, sin que los detalles de la implementación lo desvirtúen. La
+cuantificación se trata aparte, en el \cref{cap:aritmetica}; la latencia aparece de forma
+transversal a lo largo del capítulo, pero no es su hilo conductor.
+
 \subsection{Por qué importa: determinismo, jitter y estabilidad}
 
 Conviene no confundir \textbf{tiempo real} con \textbf{rápido}: un sistema de tiempo real no es
@@ -30,6 +36,11 @@ el que responde en microsegundos, sino el que responde en un tiempo \textbf{pred
 acotado}, ciclo tras ciclo. Lo que exige la teoría de control no es velocidad por sí misma, sino
 \textbf{determinismo temporal}: que el periodo de muestreo $T_s$ sea, en la práctica, la misma
 constante que se usó para diseñar el regulador.
+
+Tampoco debe confundirse tiempo real con \textbf{equitativo}: un planificador de tiempo real no
+reparte el procesador de forma justa entre las tareas, sino que lo entrega a la que tiene el plazo
+más comprometido. La equidad, deseable en un sistema operativo de propósito general, \textbf{no
+ayuda a cumplir plazos}.
 
 Esa exigencia no es un capricho de implementación: tiene una consecuencia directa sobre la
 estabilidad del lazo cerrado. Cualquier retardo entre la medida de $y_k$ y la aplicación de
@@ -58,13 +69,12 @@ implementación, sino que compromete directamente la validez del propio diseño 
 
 \section{Tiempo real como solución al sincronismo}
 
-Un sistema de \textbf{tiempo real} resuelve el problema del sincronismo introduciendo un
-\emph{deadline}: un plazo que debe cumplirse siempre, de forma que no se note la latencia desde
+Un sistema de \textbf{tiempo real} resuelve el problema del sincronismo de forma sencilla introduciendo por ejemplo: un \emph{deadline}, que es un plazo que debe cumplirse siempre, de forma que no se note la latencia desde
 el punto de vista del sistema controlado. Conviene distinguir el \textbf{tiempo interno} del
 microprocesador (su propio reloj, $T_s$) del \textbf{tiempo externo} del proceso físico
 controlado.
 
-Dentro del tiempo disponible, las tareas se ordenan por \textbf{prioridad}:
+Dentro del tiempo disponible, las tareas se ordenan por \textbf{prioridad}. Por ejemplo, en el ejemplo del levitador, un posible reparto sería:
 
 \begin{enumerate}[nosep]
   \item muestreo de entrada y de salida;
@@ -85,12 +95,27 @@ de su valor (por ejemplo, el refresco de un display de monitorización, donde un
 sigue siendo útil).
 \end{defbox}
 
+El resto del capítulo aborda el problema mediante \textbf{tres aproximaciones sucesivas}, cada
+una de las cuales corrige las limitaciones de la anterior:
+
+\begin{enumerate}[nosep]
+  \item \textbf{ejecución cíclica}: ninguna gestión del tiempo, las tareas se ejecutan una detrás
+  de otra en el bucle principal;
+  \item \textbf{timers e interrupciones} (NVIC): un temporizador hardware marca $T_s$ y expulsa
+  a las tareas de menor prioridad;
+  \item \textbf{planificación}: con varias tareas periódicas, se asignan prioridades y se
+  \emph{demuestra} de antemano que todas cumplen sus plazos en el peor caso.
+\end{enumerate}
+
 \section{Dos formas de implementar el bucle de control}
 
-\subsection{Bucle cíclico (\emph{round robin})}
+\subsection{1.ª aproximación: bucle cíclico (\emph{round robin})}
 
 La implementación más simple consiste en un bucle infinito que lee el ADC, calcula la acción
-de control y escribe el DAC, sin parar nunca (\emph{round robin}):
+de control y escribe el DAC, sin parar nunca (\emph{round robin}). Es un esquema de
+\textbf{granularidad grande}: pocas tareas, cada una con un tiempo de cómputo considerable, que
+se ejecutan una tras otra dentro del mismo proceso (el ejecutivo cíclico, es decir, el
+\texttt{loop()}):
 
 \begin{center}
 \begin{tikzpicture}[block/.style={draw,minimum width=2.6cm,minimum height=0.7cm,font=\small},>=Triangle]
@@ -112,16 +137,51 @@ depende de la suma de los tiempos de ejecución de cada tarea,
 T_s = t_1+t_2+t_3,
 \end{equation}
 
-que en general no es constante (depende de qué ramas de código se ejecuten). Una solución
-habitual es añadir un retardo (\emph{delay}) al final del bucle, de forma que
+que en general no es constante: $t_2$, por ejemplo, depende del tipo de regulador implementado y
+de qué ramas de código se ejecuten. El problema se agrava en cuanto se añaden más tareas al bucle
+(leer un teclado o unos pulsadores, refrescar un mensaje en un LCD\ldots): cada una suma su
+duración a $T_s$, y esa duración rara vez es constante. El cronograma siguiente muestra el efecto
+con tres tareas en el bucle (ES: entrada/salida del bucle principal; PWM: actualización del PWM;
+TC: tarea de control): no hay ninguna interrupción de timer que marque el ritmo, de modo que dos
+periodos consecutivos $T_{s1}$ y $T_{s2}$ salen distintos en cuanto varía la duración de alguna
+tarea.
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle,font=\small]
+\foreach \y/\lbl in {2.0/TC,1.2/PWM,0.4/ES}
+  \node[anchor=east,font=\scriptsize] at (-0.1,\y+0.2) {\lbl};
+\draw[->] (0,0.3) -- (10.3,0.3) node[right,font=\scriptsize]{$t$};
+% ciclo 1
+\draw[fill=black!15] (0,0.4)   rectangle (1.4,0.8);
+\draw[fill=black!70] (1.4,2.0) rectangle (3.0,2.4);
+\draw[fill=black!35] (3.0,1.2) rectangle (3.6,1.6);
+% ciclo 2 (ES más largo)
+\draw[fill=black!15] (3.6,0.4) rectangle (5.8,0.8);
+\draw[fill=black!70] (5.8,2.0) rectangle (7.4,2.4);
+\draw[fill=black!35] (7.4,1.2) rectangle (8.0,1.6);
+% ciclo 3
+\draw[fill=black!15] (8.0,0.4) rectangle (9.4,0.8);
+\draw[fill=black!70] (9.4,2.0) rectangle (10.0,2.4);
+\draw[dashed] (1.4,0.3) -- (1.4,2.8) (5.8,0.3) -- (5.8,2.8) (9.4,0.3) -- (9.4,2.8);
+\draw[<->] (1.4,2.7) -- node[above,font=\scriptsize]{$T_{s1}$} (5.8,2.7);
+\draw[<->] (5.8,2.7) -- node[above,font=\scriptsize]{$T_{s2}\neq T_{s1}$} (9.4,2.7);
+\node[font=\scriptsize] at (2.2,1.75) {$t_{TC}$};
+\node[font=\scriptsize] at (3.3,1.0) {$t_{PWM}$};
+\end{tikzpicture}
+\end{center}
+
+Una solución habitual es añadir un retardo (\emph{delay}) al final del bucle, de forma que
 
 \begin{equation}
 T_s = t_d + \sum_i t_i,
 \end{equation}
 
 y elegir $t_d \gg \sum_i t_i$ para que las variaciones de $\sum_i t_i$ sean, en proporción,
-poco relevantes. El precio es que el procesador pasa la mayor parte del tiempo sin hacer nada
-útil.
+poco relevantes. El precio es doble: el retardo $t_d$ es en sí mismo una tarea
+\textbf{bloqueante} (mientras dura, la CPU no puede hacer nada útil), y el sistema resultante
+pasa la mayor parte del tiempo sin trabajar. Y, aun así, $T_s$ sigue sin estar garantizado: solo
+se ha reducido el peso relativo de sus variaciones. La ejecución cíclica, con o sin retardo,
+\textbf{no es apropiada para \emph{hard real time}}.
 
 \begin{notabox}
 \textbf{Nunca debe programarse una \emph{blocking task}}: una tarea que pueda quedarse
@@ -129,7 +189,7 @@ bloqueada de forma indefinida (esperando un evento externo, un periférico, etc.
 cualquier garantía de sincronismo del sistema.
 \end{notabox}
 
-\subsection{Implementación por interrupciones}
+\subsection{2.ª aproximación: implementación por interrupciones}
 
 La alternativa robusta es disparar el cálculo mediante la \textbf{interrupción de un temporizador
 (timer)}: a través de una petición de interrupción (IRQ), el timer saca al procesador de
@@ -156,16 +216,114 @@ donde estaba.
 \end{center}
 
 Esta es la forma habitual de garantizar un periodo de muestreo $T_s$ preciso y constante,
-independiente de lo que esté haciendo en cada momento el resto del programa.
+independiente de lo que esté haciendo en cada momento el resto del programa. $T_s$ queda fijado
+por el timer (\cref{sec:timers}) y ya no depende de la suma de tiempos de cómputo ni del resto de
+tareas: se elige según dicte la \textbf{teoría de control}. La única condición para que el
+esquema funcione es que la rutina de interrupción termine antes de la siguiente activación,
+\begin{equation}
+t = t_1+t_2+t_3 < T_s,
+\label{eq:cond-irq}
+\end{equation}
+y en el \texttt{loop()} se colocan \textbf{siempre} las tareas menos prioritarias, las que
+pueden ser expulsadas sin consecuencias.
 
-\section{Planificación de tareas y carga del procesador}
+\subsubsection{Ejecución síncrona con un nivel de prioridad}
+
+En el esquema más sencillo, las tareas se reparten entre un proceso principal de tiempo
+compartido (el \texttt{loop()}, que ejecuta la entrada/salida no crítica, ES) y un único proceso
+disparado por la interrupción de un timer (por ejemplo \texttt{TC7}), que ejecuta las tareas
+prioritarias --- actualización del PWM y tarea de control (TC) --- con $T_{PWM}=T_{TC}=T_s$:
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle,font=\small]
+\foreach \y/\lbl in {1.6/{PWM, TC},0.6/ES}
+  \node[anchor=east,font=\scriptsize] at (-0.1,\y+0.2) {\lbl};
+\node[anchor=east,font=\scriptsize] at (-0.1,2.75) {TimerIRQ};
+\draw[->] (0,0.5) -- (10.3,0.5) node[right,font=\scriptsize]{$t$};
+\foreach \x in {0,4,8} {
+  \draw[->,thick,red!70!black] (\x,3.0) -- (\x,2.5) node[above=0.45cm,font=\scriptsize]{T7};
+  \draw[fill=black!70] (\x,1.6) rectangle (\x+0.9,2.0);
+  \draw[fill=black!35] (\x+0.9,1.6) rectangle (\x+1.3,2.0);
+}
+\foreach \x/\w in {1.3/2.7,5.3/2.7,9.3/0.7}
+  \draw[fill=black!10] (\x,0.6) rectangle (\x+\w,1.0);
+\node[font=\scriptsize] at (0.45,2.25) {$t_{TC}$};
+\node[font=\scriptsize] at (1.25,2.25) {$t_{PWM}$};
+\draw[<->] (0,0.15) -- node[below,font=\scriptsize]{$T_s$} (4,0.15);
+\end{tikzpicture}
+\end{center}
+
+La interrupción del timer cambia el contexto y lleva el procesador a las tareas prioritarias; la
+periodicidad queda garantizada por la capacidad del timer de generar ese cambio de contexto, y
+por eso a este esquema \emph{expulsor} (\emph{preemptive}) se le considera ya \emph{hard real
+time}. El reparto del tiempo de CPU entre ambos procesos es inmediato:
+\begin{equation}
+\text{control}(\%) = 100\,\frac{t_{TC}+t_{PWM}}{T_s},
+\qquad
+\text{libre}(\%) = 100\left(1-\frac{t_{TC}+t_{PWM}}{T_s}\right),
+\end{equation}
+donde ``libre'' es el porcentaje del que dispone el \texttt{loop()}. El primer término es un
+caso particular de la carga del procesador que se generaliza en el \cref{sec:planificacion}.
+
+\subsubsection{Ejecución síncrona con varios niveles de prioridad}
+
+Cuando las tareas tienen requisitos temporales muy distintos, no tiene sentido ejecutarlas todas
+al ritmo de la más rápida. Se estructuran entonces en varios procesos, cada uno disparado por su
+propio timer, con \textbf{distinta tasa de refresco} y \textbf{distinto nivel de prioridad}: por
+ejemplo, un timer rápido (\texttt{T7}) para el PWM y otro más lento (\texttt{T4}) para el cálculo
+del regulador:
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle,font=\small]
+\foreach \y/\lbl in {2.2/PWM,1.4/TC,0.6/ES}
+  \node[anchor=east,font=\scriptsize] at (-0.1,\y+0.2) {\lbl};
+\node[anchor=east,font=\scriptsize] at (-0.1,3.35) {TimerIRQ};
+\draw[->] (0,0.5) -- (10.3,0.5) node[right,font=\scriptsize]{$t$};
+% T7 (PWM), periodo 2.5
+\foreach \x in {0,2.5,5,7.5} {
+  \draw[->,thick,red!70!black] (\x,3.6) -- (\x,3.1);
+  \node[font=\scriptsize] at (\x+0.25,3.75) {T7};
+  \draw[fill=black!35] (\x,2.2) rectangle (\x+0.4,2.6);
+}
+% T4 (TC), periodo 10, activado en 0.4 (tras PWM)
+\draw[->,thick,blue!70!black] (0.4,3.6) -- (0.4,3.1);
+\node[font=\scriptsize] at (0.75,3.75) {T4};
+\draw[fill=black!70] (0.4,1.4) rectangle (2.5,1.8);
+\draw[fill=black!70] (2.9,1.4) rectangle (3.8,1.8);
+\node[font=\scriptsize] at (1.45,1.15) {$t_{TC1}$};
+\node[font=\scriptsize] at (3.35,1.15) {$t_{TC2}$};
+% ES en los huecos
+\draw[fill=black!10] (3.8,0.6) rectangle (5,1.0);
+\draw[fill=black!10] (5.4,0.6) rectangle (7.5,1.0);
+\draw[fill=black!10] (7.9,0.6) rectangle (10,1.0);
+\draw[<->] (0,0.15) -- node[below,font=\scriptsize]{$T_{PWM}$} (2.5,0.15);
+\end{tikzpicture}
+\end{center}
+
+Usar varias tasas de muestreo exige varios timers, pero \textbf{reduce la carga computacional}:
+cada tarea se ejecuta solo tan a menudo como realmente necesita. A cambio, hay que establecer una
+\textbf{jerarquía de prioridades} explícita: la tarea menos prioritaria es \emph{expulsada} hasta
+que termine la de orden superior (en el cronograma, la tarea de control queda partida en
+$t_{TC}=t_{TC1}+t_{TC2}$ por la segunda activación del PWM). Este es el esquema más utilizado en
+control avanzado y en los sistemas operativos de tiempo real, y es el que obliga a plantearse
+\emph{cómo} asignar esas prioridades de forma óptima: la 3.ª aproximación.
+
+\section{3.ª aproximación: planificación de tareas y carga del procesador}
+\label{sec:planificacion}
 
 Cuando conviven varias tareas periódicas $T_1,\dots,T_n$, cada una caracterizada por su
-duración $t_i$ y su periodo $T_i$, se define la \textbf{carga del procesador} como
+duración $t_i$ y su periodo $T_i$, la \textbf{utilización} o carga que impone cada una sobre el
+procesador es $CP_i=t_i/T_i$, y la \textbf{carga del procesador} total es
 
 \begin{equation}
-CP = \sum_i \frac{t_i}{T_i}.
+CP = \sum_i CP_i = \sum_i \frac{t_i}{T_i}.
 \end{equation}
+
+$CP$ mide la ocupación del procesador durante el ciclo repetitivo más corto. Si $CP>1$ el
+sistema está \textbf{sobrecargado} y es imposible cumplir todos los plazos, con cualquier
+planificador; $CP\le 1$ es, por tanto, una condición necesaria; y $CP=1$ significa que el
+procesador está ocupado el $100\,\%$ del tiempo (lo que, como se verá, solo un planificador
+dinámico como EDF puede aprovechar sin perder plazos).
 
 Como regla práctica de diseño se exige $CP < 0{,}8$: si la carga se acerca a 1 (procesador
 saturado todo el tiempo), cualquier margen frente a variaciones de tiempo de ejecución
@@ -208,16 +366,64 @@ simplificado, con las siguientes hipótesis:
   sigue debe extenderse sumando el jitter máximo de cada tarea a su tiempo de cómputo.
 \end{itemize}
 
+\subsection{Instantes temporales de una tarea}
+
+Cada activación (o \emph{instancia}) de una tarea queda caracterizada por una serie de instantes
+y duraciones clave:
+
+\begin{itemize}[nosep]
+  \item \textbf{instante de llegada} (\emph{arrival time}): cuando se genera la petición de la
+  tarea (por ejemplo, el desbordamiento del timer);
+  \item \textbf{instante de liberación} (\emph{release time}): cuando la tarea queda lista para
+  ejecutarse; en el modelo simple coincide con la llegada;
+  \item \textbf{tiempo de cómputo} $t$ (\emph{computing time}): el tiempo de CPU que necesita en
+  el \textbf{peor caso} (en la literatura se denota a menudo $C$, de WCET, \emph{Worst-Case
+  Execution Time});
+  \item \textbf{tiempo de respuesta} $R$ (\emph{response time}): el tiempo transcurrido desde la
+  liberación hasta que termina de ejecutarse, incluidas las expulsiones que sufra;
+  \item \textbf{plazo} $D$ (\emph{deadline}): el límite, medido desde la liberación, antes del
+  cual debe haber terminado;
+  \item \textbf{periodo} $T$ (\emph{period}): el intervalo de repetición de la tarea.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[>=Triangle,font=\small]
+\draw[->] (0,0) -- (10.4,0) node[right,font=\scriptsize]{$t$};
+\draw[->,thick] (0.5,1.3) -- (0.5,0.05);
+\node[font=\scriptsize,align=center] at (0.5,1.6) {llegada /\\liberación};
+\draw[fill=black!70] (1.5,0) rectangle (2.7,0.45);
+\draw[fill=black!70] (3.6,0) rectangle (4.6,0.45);
+\node[font=\scriptsize] at (3.15,0.25) {\textit{exp.}};
+\draw[dashed] (4.6,0) -- (4.6,1.3);
+\draw[->,thick,red!70!black] (7.0,1.3) -- (7.0,0.05) node[pos=0,above,font=\scriptsize]{$D$};
+\draw[->,thick] (9.5,1.3) -- (9.5,0.05) node[pos=0,above,font=\scriptsize]{siguiente};
+\draw[<->] (0.5,-0.35) -- node[below,font=\scriptsize]{$R$} (4.6,-0.35);
+\draw[<->] (0.5,-0.95) -- node[below,font=\scriptsize]{$D$} (7.0,-0.95);
+\draw[<->] (0.5,-1.55) -- node[below,font=\scriptsize]{$T$} (9.5,-1.55);
+\node[font=\scriptsize] at (2.1,0.75) {$t=t_a+t_b$};
+\end{tikzpicture}
+\end{center}
+
+La tarea cumple su plazo si $R\le D$. En el \textbf{caso simplificado} que se usa en el resto del
+capítulo, el plazo coincide con el periodo ($D=T$: cada activación debe terminar antes de que
+llegue la siguiente) y cada tarea queda descrita por el par
+\begin{equation}
+\tau_i = (t_i,\,T_i), \qquad t_i\le T_i,\quad D_i=T_i .
+\end{equation}
+
 \subsection{Asignación de prioridades}
 
-Dentro de este modelo caben, básicamente, dos estrategias para asignar la prioridad de cada
-tarea:
+Dentro de este modelo caben varias estrategias para asignar la prioridad de cada tarea. Las de
+\textbf{prioridad fija} la asignan una sola vez, antes de arrancar el sistema:
 
 \begin{itemize}[nosep]
   \item \textbf{prioridad basada en la importancia}: el diseñador asigna manualmente la
   prioridad según el criterio que considere relevante para la aplicación;
-  \item \textbf{prioridades monótonas en frecuencia} (\emph{rate monotonic}): a menor periodo
-  $T_i$, mayor prioridad.
+  \item \textbf{prioridades monótonas en frecuencia} (\emph{Rate Monotonic}, RM): a menor
+  periodo $T_i$, mayor prioridad;
+  \item \textbf{prioridades monótonas en plazo} (\emph{Deadline Monotonic}, DM): a menor plazo
+  relativo $D_i$, mayor prioridad. Es la generalización de RM al caso $D_i<T_i$; cuando $D_i=T_i$
+  ambas coinciden. Para $D_i\le T_i$, DM es la asignación fija óptima.
 \end{itemize}
 
 La prioridad por importancia puede llevar a incumplir plazos incluso con una carga de
@@ -282,7 +488,7 @@ siempre a la tarea de periodo \textbf{largo} (con más margen para encajarla), n
 periodo \textbf{corto} (con menos margen) --- por eso nunca puede ser peor que cualquier otra
 asignación fija.
 
-\subsection{Planificación por prioridad dinámica: EDF}
+\subsection{Planificación por prioridad dinámica: EDF y LST}
 
 Las prioridades monótonas en frecuencia son \textbf{fijas}: una vez asignadas, no cambian en
 tiempo de ejecución. La alternativa es la prioridad \textbf{dinámica}: recalcularla en cada
@@ -303,6 +509,18 @@ Esta cota es estrictamente mejor que la de Liu y Layland para prioridades fijas 
 con $CP_0(n)\to\ln 2$ cuando $n\to\infty$): con EDF se puede aprovechar el procesador hasta el
 $100\,\%$ sin perder ningún plazo.
 \end{resultbox}
+
+Una variante dinámica es \textbf{LST} (\emph{Least Slack Time}), también llamada MLF
+(\emph{Minimum Laxity First}): en cada instante se ejecuta la tarea con menor \textbf{holgura}
+(\emph{slack} o \emph{laxity}), es decir, con menor tiempo máximo que puede permanecer todavía
+inactiva sin perder su plazo,
+\begin{equation}
+\text{holgura}_i(t) = D_i^{abs} - t - t_i^{rest}(t),
+\end{equation}
+donde $D_i^{abs}$ es el plazo absoluto de la activación en curso y $t_i^{rest}(t)$ el tiempo de
+cómputo que le queda por ejecutar. LST también es óptimo en monoprocesador, pero la holgura de
+las tareas en espera cambia continuamente, lo que obliga a recalcular prioridades con mucha más
+frecuencia que EDF y provoca más cambios de contexto.
 
 A pesar de esta ventaja teórica, EDF es poco habitual en microcontroladores sencillos como el que
 se emplea en este capítulo: exige reordenar la prioridad de las tareas en cada activación (con el
@@ -337,16 +555,87 @@ Si $CP$ supera $CP_0(n)$ no puede concluirse que las tareas vayan a incumplir su
 simplemente el test deja de ser concluyente, y hay que recurrir al análisis exacto de tiempos
 de respuesta (más adelante en esta sección).
 
+\begin{ejbox}[title={Liu y Layland frente a EDF}]
+Sean dos tareas $\tau_1=(2,5)$ y $\tau_2=(4,7)$, con $D=T$. Su carga es
+\begin{equation}
+CP = \frac{2}{5}+\frac{4}{7} \approx 0{,}97 .
+\end{equation}
+Como $CP\le 1$, el conjunto es \textbf{planificable con EDF}. En cambio, $0{,}97>CP_0(2)=0{,}828$:
+el test de Liu y Layland no garantiza nada con RM. El test exacto (apartado siguiente) confirma
+que, en este caso, RM sí falla: con $\tau_1$ prioritaria (menor periodo), la iteración para
+$\tau_2$ da $R_2^0=4$, $R_2^1=4+\lceil 4/5\rceil\cdot 2=6$, $R_2^2=4+\lceil 6/5\rceil\cdot 2=8$,
+$R_2^3=8$, y $R_2=8>T_2=7$: \textbf{$\tau_2$ pierde su plazo con RM}. Es exactamente el margen
+de utilización (del $82{,}8\,\%$ al $100\,\%$) que EDF aprovecha y una asignación fija no.
+\end{ejbox}
+
 \subsection{Instante crítico e hiperperiodo}
 
 Para comprobar con total seguridad que un conjunto de tareas periódicas cumple todos sus
-plazos bastaría con trazar el cronograma durante un \textbf{hiperperiodo} completo (el
-intervalo de tiempo tras el cual el patrón de activaciones de todas las tareas se repite). En
-la práctica esto no es necesario: existe un \textbf{instante crítico} —aquel en el que todas
+plazos bastaría con trazar el cronograma durante un \textbf{hiperperiodo} completo.
+
+\begin{defbox}[title={Hiperperiodo}]
+Sea un conjunto de $n$ tareas periódicas $\Gamma=\{\tau_i=(t_i,T_i)\}_{i=1}^{n}$, con periodos
+expresados como múltiplos enteros de una unidad de tiempo común (por ejemplo, el \emph{tick}
+del timer) y activadas simultáneamente en $t=0$, de modo que la tarea $\tau_i$ se activa en los
+instantes $a_{i,k}=k\,T_i$, $k=0,1,2,\dots$ Se llama \textbf{hiperperiodo} de $\Gamma$ al menor
+intervalo $H>0$ que es múltiplo entero de \textbf{todos} los periodos,
+\begin{equation}
+H = \operatorname{mcm}(T_1,T_2,\dots,T_n).
+\label{eq:hiperperiodo}
+\end{equation}
+Es el menor $H$ que cumple que, para toda tarea $\tau_i$ y todo instante $t\ge 0$,
+\begin{equation}
+\tau_i \text{ se activa en } t \iff \tau_i \text{ se activa en } t+H ,
+\end{equation}
+es decir, el patrón conjunto de activaciones es periódico de periodo $H$. Dentro de cada
+hiperperiodo, la tarea $\tau_i$ se activa exactamente $H/T_i$ veces.
+\end{defbox}
+
+De la definición se siguen varias consecuencias útiles:
+
+\begin{itemize}[nosep]
+  \item \textbf{Demanda de procesador.} En un hiperperiodo, la tarea $\tau_i$ necesita
+  $(H/T_i)\,t_i$ unidades de CPU, y el conjunto completo
+  \begin{equation}
+  \sum_{i=1}^{n}\frac{H}{T_i}\,t_i = H\cdot CP .
+  \end{equation}
+  Esta es la justificación formal de la condición necesaria $CP\le 1$: si $CP>1$, el trabajo
+  que llega en un hiperperiodo no cabe en él, y el retraso se acumula de un hiperperiodo al
+  siguiente.
+  \item \textbf{Repetición del cronograma.} Si $CP\le 1$ y todas las activaciones de
+  $[0,H)$ terminan antes de $H$ (con $D_i=T_i$, cada una debe acabar antes de su siguiente
+  activación, y la última de cada tarea antes de $H$), en $t=H$ el sistema vuelve exactamente al
+  estado de $t=0$: procesador libre y todas las tareas activándose a la vez. Con un
+  planificador determinista, el cronograma de $[H,2H)$ es una copia del de $[0,H)$, y así
+  indefinidamente. Por eso basta trazar \textbf{un} hiperperiodo para verificar \textbf{todos}
+  los plazos.
+  \item \textbf{Periodos armónicos.} Si cada periodo divide al siguiente
+  ($T_1\mid T_2\mid\dots\mid T_n$), el hiperperiodo es simplemente el mayor de ellos,
+  $H=\max_i T_i$. Si no lo son, $H$ puede crecer mucho: para $T=\{7,11,13\}$ (primos entre sí),
+  $H=7\cdot 11\cdot 13=1001$. Por eso en control digital conviene elegir, siempre que la
+  dinámica lo permita, periodos de muestreo armónicos.
+  \item \textbf{Periodos no conmensurables.} Si algún cociente $T_i/T_j$ es irracional, no existe
+  ningún $H$ finito: el patrón de activaciones nunca se repite. En un microcontrolador no se da
+  este caso, porque todos los periodos son múltiplos enteros del periodo de reloj del timer.
+\end{itemize}
+
+Por ejemplo, para el conjunto $\{(2,5),(4,7)\}$ del ejemplo anterior, $H=\operatorname{mcm}(5,7)=35$:
+en ese intervalo $\tau_1$ se activa $7$ veces y $\tau_2$ $5$, con una demanda total de
+$7\cdot 2+5\cdot 4=34\le 35$ (es decir, $CP=34/35\approx 0{,}97$). En el ejemplo de tres tareas
+del apartado siguiente, con periodos $\{20,20,10\}$ armónicos, $H=20$.
+
+Trazar un hiperperiodo completo es, en general, demasiado laborioso. En
+la práctica no es necesario: existe un \textbf{instante crítico} —aquel en el que todas
 las tareas se activan simultáneamente— en el que el tiempo de respuesta de cada tarea se
 \textbf{maximiza}. Basta, por tanto, con analizar ese instante.
 
-\subsection{Interferencia máxima y tiempo de respuesta}
+\subsection{Test exacto: interferencia máxima y tiempo de respuesta}
+
+El test exacto de tiempos de respuesta se debe a M.~Joseph y P.~Pandya (1986). Su idea es
+calcular, desde el instante crítico, el tiempo de respuesta en el peor caso $R_i$ de cada tarea
+y comprobar que $R_i\le D_i=T_i$ para todas ellas. Lo que alarga $R_i$ más allá de $t_i$ es la
+\textbf{interferencia} $I_i$: el tiempo durante el cual la tarea $i$, ya liberada, no puede
+ejecutarse porque lo hacen tareas de prioridad superior.
 
 Sea $hp(i)$ el conjunto de tareas con prioridad superior a la tarea $i$. La interferencia que
 una tarea $j\in hp(i)$ puede introducir sobre $i$, y la interferencia total sufrida por $i$,
@@ -359,22 +648,51 @@ I_i = \sum_{j\in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil t_j,
 \label{eq:interferencia}
 \end{equation}
 
-de modo que el tiempo de respuesta de la tarea $i$ es
+El cociente $\lceil R_i/T_j\rceil$ es el \textbf{número de activaciones} de la tarea $j$ que
+caben dentro de la ventana $R_i$ (el techo cuenta también la activación que llega a mitad de la
+ventana); multiplicado por el tiempo de cómputo $t_j$, da la interferencia de $j$ sobre $i$. El
+tiempo de respuesta de la tarea $i$ es entonces
 
 \begin{equation}
 R_i = t_i + \sum_{j\in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil t_j.
+\label{eq:tiempo-respuesta}
 \end{equation}
 
 Esta ecuación no es lineal ni continua (aparece $R_i$ dentro de un techo), por lo que no admite
-solución analítica: se resuelve de forma \textbf{iterativa}, partiendo de $R_i^0=t_i$,
+solución analítica: se resuelve de forma \textbf{iterativa},
 
 \begin{equation}
 R_i^{n+1} = t_i + \sum_{j\in hp(i)} \left\lceil \frac{R_i^{n}}{T_j} \right\rceil t_j,
 \end{equation}
 
-hasta que $R_i^{n+1}=R_i^n$ (converge) o bien $R_i^{n+1}>T_i$ (la tarea pierde su plazo). El
-test $R_i\le T_i$ es, a diferencia del de Liu y Layland, una condición \textbf{necesaria y
-suficiente}: si se cumple, la tarea $i$ cumplirá siempre su plazo; si no, lo incumplirá.
+partiendo de $R_i^0=t_i$ o, para ahorrar iteraciones, de $R_i^0=t_i+\sum_{j\in hp(i)}t_j$ (cada
+tarea de prioridad superior se ejecuta al menos una vez en el instante crítico). Se itera hasta
+que:
+\begin{itemize}[nosep]
+  \item $R_i^{n+1}=R_i^n$: la iteración ha convergido, y la tarea es planificable si $R_i\le T_i$;
+  \item o bien $R_i^{n+1}>T_i$: la tarea pierde su plazo, y no tiene sentido seguir iterando.
+\end{itemize}
+
+El test $R_i\le T_i$ es, a diferencia del de Liu y Layland, una condición \textbf{necesaria y
+suficiente}: si se cumple para todas las tareas, se cumplirán siempre todos los plazos; si no,
+las tareas de menor prioridad que no lo superan perderán sus plazos en el peor caso.
+
+\subsection{Combinación de ambos tests}
+
+El test de Liu y Layland es inmediato pero solo suficiente; el exacto es concluyente pero
+iterativo. En la práctica se combinan para hacer el mínimo trabajo:
+
+\begin{enumerate}[nosep]
+  \item ordenar las tareas por prioridad (por periodo, con RM), de mayor a menor;
+  \item aplicar el test de utilización tarea a tarea, \textbf{acumulando} $CP$: para las $k$
+  primeras tareas se comprueba $\sum_{i=1}^{k} t_i/T_i \le CP_0(k)$, hasta encontrar la primera
+  que no lo supera;
+  \item calcular el tiempo de respuesta exacto \textbf{solo} para esa tarea y las de menor
+  prioridad.
+\end{enumerate}
+
+Las tareas que superan el test acumulado tienen garantizado su plazo, porque su cumplimiento no
+depende de las tareas de menor prioridad que todavía no se han considerado.
 
 \begin{ejbox}[title={Análisis de tiempos de respuesta}]
 Tres tareas $T_1$ ($t_1=7,T_1=20$), $T_2$ ($t_2=3,T_2=20$) y $T_3$ ($t_3=3,T_3=10$), con
@@ -424,16 +742,36 @@ alarga hasta $R_1=16$ --- exactamente $7$ (su propio $t_1$) $+\,6$ (dos activaci
 $+\,3$ (una activación de $T_2$), que es justo lo que calcula el sumatorio de la ecuación
 anterior.
 
-Formalmente, este resultado se obtiene iterando esa misma expresión. Para $T_2$
-($hp(2)=\{3\}$):
-\begin{equation}
-R_2^0 = t_2+t_3 = 6,
-\qquad
-R_2^1 = t_2 + \left\lceil\frac{R_2^0}{T_3}\right\rceil t_3 = 3 + 1\cdot 3 = 6 = R_2^0,
-\end{equation}
-converge en $R_2=6\le T_2=20$. Para $T_1$ ($hp(1)=\{2,3\}$), partiendo de
-$R_1^0=t_1+t_2+t_3=13$, se llega tras iterar a $R_1=16\le T_1=20$: las tres tareas cumplen sus
-plazos.
+Formalmente, aplicando la combinación de ambos tests, se ordenan primero las tareas por
+prioridad y se acumula la carga:
+
+\begin{center}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Tarea & $t_i$ & $T_i$ & $CP_i$ & $CP$ acumulada & $R_i$ \\
+\midrule
+$T_3$ & 3 & 10 & 0,30 & $0{,}30\le CP_0(1)=1$ & 3 \\
+$T_2$ & 3 & 20 & 0,15 & $0{,}45\le CP_0(2)=0{,}828$ & 6 \\
+$T_1$ & 7 & 20 & 0,35 & $0{,}80> CP_0(3)=0{,}779$ & 16 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$T_3$ y $T_2$ superan el test de utilización acumulado y tienen su plazo garantizado sin más
+cálculo (de todos modos, la iteración para $T_2$, con $hp(2)=\{3\}$, converge de inmediato:
+$R_2^0=t_2+t_3=6$, $R_2^1=3+\lceil 6/10\rceil\cdot 3=6$). $T_1$ es la primera que no lo supera,
+así que solo para ella hace falta el test exacto, con $hp(1)=\{2,3\}$ y partiendo de $R_1^0=t_1$:
+\begin{align}
+R_1^0 &= t_1 = 7, \nonumber\\
+R_1^1 &= 7 + \left\lceil\tfrac{7}{20}\right\rceil 3 + \left\lceil\tfrac{7}{10}\right\rceil 3
+       = 7+3+3 = 13, \nonumber\\
+R_1^2 &= 7 + \left\lceil\tfrac{13}{20}\right\rceil 3 + \left\lceil\tfrac{13}{10}\right\rceil 3
+       = 7+3+6 = 16, \nonumber\\
+R_1^3 &= 7 + \left\lceil\tfrac{16}{20}\right\rceil 3 + \left\lceil\tfrac{16}{10}\right\rceil 3
+       = 16 = R_1^2 . \nonumber
+\end{align}
+La iteración converge en $R_1=16\le T_1=20$: aunque el test de Liu y Layland no era concluyente,
+las tres tareas cumplen sus plazos.
 \end{ejbox}
 
 \begin{notabox}[title={Gestión de conflictos entre tareas}]
@@ -447,13 +785,8 @@ sincronismo estricto de la de menor prioridad. Existen dos estrategias:
   sobrecarga de una restauración innecesaria --- pero sin garantizar el sincronismo exacto de la
   segunda.
 \end{itemize}
-La decisión concreta depende de la implementación del microcontrolador en cuestión. Cuando
-conviven muchas tareas con requisitos de tiempo muy distintos, es habitual estructurarlas en
-\textbf{varios niveles de prioridad} (por ejemplo, un timer rápido para el PWM y otro más lento
-para el cálculo del regulador), en lugar de un único nivel: se reduce la carga computacional al
-usar distintas tasas de refresco, a costa de tener que establecer explícitamente la jerarquía
-entre ellas. Este es el esquema más habitual en control avanzado y en los sistemas operativos de
-tiempo real.
+La decisión concreta depende de la implementación del microcontrolador en cuestión; en el
+Cortex-M3 la toma el propio NVIC en hardware según las prioridades programadas.
 \end{notabox}
 
 \subsection{Inversión de prioridad: cuando las tareas no son independientes}
@@ -521,7 +854,10 @@ operativo de este capítulo --- que ejecutan todas las tareas e interrupciones s
 \textbf{única pila} compartida, en lugar de una pila por tarea. SRP permite, además, que una
 tarea comparta recursos no solo con otras tareas sino también con las propias rutinas de
 interrupción, conservando las mismas garantías que PCP (bloqueo acotado a una sección crítica,
-ausencia de interbloqueos) sin necesitar la memoria adicional de una pila por tarea.
+ausencia de interbloqueos) sin necesitar la memoria adicional de una pila por tarea. La
+diferencia clave con PCP es \emph{cuándo} se bloquea: en vez de detener a una tarea a mitad de
+ejecución, al intentar tomar un recurso, SRP retrasa su \textbf{inicio} hasta que todos los
+recursos que pueda necesitar estén disponibles; una vez que empieza, ya no se bloquea nunca.
 \end{defbox}
 
 Con cualquiera de los dos protocolos, el término de bloqueo $B_i$ introducido en el apartado
@@ -722,7 +1058,11 @@ configuración fina de los timers, más adelante en este mismo capítulo).
 En el Cortex-M3, la gestión hardware de prioridades corre a cargo del \textbf{NVIC}
 (\emph{Nested Vectored Interrupt Controller}), que admite hasta 30 fuentes de interrupción con
 16 niveles de prioridad programables (de 0 a 15); \textbf{cuanto menor es el valor numérico,
-mayor es la prioridad}. Cuando llega una petición de interrupción, la CPU deshabilita
+mayor es la prioridad}. Permite habilitar, deshabilitar y priorizar cada fuente de forma
+individual, y gestiona por igual las interrupciones internas (timers, ADC, puertos serie\ldots)
+y las externas (pines). Es la pieza hardware que hace posible la multitarea expulsora de la
+2.ª aproximación en un entorno monoprocesador, siempre que cada rutina cumpla la condición de la
+\cref{eq:cond-irq}. Cuando llega una petición de interrupción, la CPU deshabilita
 automáticamente las interrupciones de ese nivel de prioridad, guarda el contexto, ejecuta la
 rutina de servicio (\emph{ISR}) y, al terminar, restaura el contexto y rehabilita las
 interrupciones. La \cref{fig:nvic-flujo} resume este flujo paso a paso.
@@ -764,6 +1104,7 @@ control:
 \end{center}
 
 \subsection{Timers: un contador con dos modos de trabajo}
+\label{sec:timers}
 
 Un \textbf{timer} es, en esencia, un \textbf{contador} de 32 bits; el Arduino Due dispone de
 9 canales. Cada canal puede trabajar en dos modos:
@@ -1159,9 +1500,20 @@ dejar además un margen de seguridad: la propia instrumentación (\texttt{traceH
 instrumentar.
 \end{resultbox}
 
+\begin{notabox}[title={Más allá del modelo clásico}]
+Todo el análisis de este capítulo supone un \textbf{único procesador} y tareas cuyo tiempo de
+cómputo en el peor caso se conoce con una única cota. Ambas hipótesis se relajan en la teoría
+actual: en sistemas \textbf{multiprocesador} (multinúcleo) dejan de ser válidos resultados como
+la optimalidad de RM o de EDF, y aparecen nuevos problemas de reparto de tareas entre núcleos
+(Davis y Burns, 2011); y en los sistemas de \textbf{criticidad mixta} conviven en el mismo
+procesador tareas de distinto nivel de criticidad (por ejemplo, el control de vuelo y el
+entretenimiento a bordo), para las que se admiten varias estimaciones de $t_i$ con distinto grado
+de garantía (Vestal, 2007; Burns y Davis, 2022).
+\end{notabox}
+
 \section*{Referencias}
 
-Las secciones \emph{Planificación de tareas y carga del procesador}, \emph{Plataforma de
+Las secciones \emph{3.ª aproximación: planificación de tareas y carga del procesador}, \emph{Plataforma de
 referencia}, \emph{Inversión de prioridad}, \emph{Protocolos de resolución de conflictos} e
 \emph{Interbloqueos} se han elaborado a partir del material de la asignatura y se han
 complementado con las siguientes fuentes:
@@ -1176,8 +1528,16 @@ complementado con las siguientes fuentes:
   pp.\,1175--1185 (introduce tanto la herencia de prioridad, PIP, como el protocolo de techo de
   prioridad, PCP).
   \href{https://www.math.unipd.it/~tullio/RTS/2009/SRL-1990.pdf}{math.unipd.it/\~{}tullio/RTS/2009/SRL-1990.pdf}
+  \item M. Joseph y P. Pandya, \emph{Finding Response Times in a Real-Time System.} The Computer
+  Journal, Vol.\,29, No.\,5, 1986, pp.\,390--395 (test exacto de tiempos de respuesta).
   \item T. P. Baker, \emph{Stack-Based Scheduling of Realtime Processes.} Real-Time Systems,
   Vol.\,3, 1991, pp.\,67--99 (Stack Resource Policy, SRP).
+  \item R. I. Davis y A. Burns, \emph{A Survey of Hard Real-Time Scheduling for Multiprocessor
+  Systems.} ACM Computing Surveys, Vol.\,43, No.\,4, Art.\,35, 2011.
+  \item S. Vestal, \emph{Preemptive Scheduling of Multi-Criticality Systems with Varying Degrees
+  of Execution Time Assurance.} 28th IEEE Real-Time Systems Symposium (RTSS 2007), pp.\,239--243.
+  \item A. Burns y R. I. Davis, \emph{Mixed Criticality Systems -- A Review.} University of York,
+  13.ª ed., 2022 (versión ampliada de su artículo en ACM Computing Surveys, 2017).
   \item E. G. Coffman, M. J. Elphick y A. Shoshani, \emph{System Deadlocks.} ACM Computing
   Surveys, Vol.\,3, No.\,2, 1971, pp.\,67--78.
   \item Mike Jones, \emph{What Really Happened on Mars?}
