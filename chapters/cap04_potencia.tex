@@ -726,34 +726,76 @@ del lazo de control de posición/velocidad/fuerza. Todo el diseño de control de
 siguientes se apoya en este modelo promediado.
 \end{notabox}
 
-\begin{notabox}[title={Caso aparte: carga inductiva junto con una red R-C}]
-Si el convertidor incorpora además un condensador de salida --- habitual en convertidores DC-DC
-de propósito general, aunque no en el accionamiento directo de la bobina del levitador de este
-documento --- la carga vista por el puente ya no es solo $L,R$, sino un filtro $LC$ completo con
-$R$ a la salida:
+\begin{notabox}[title={Caso aparte: un condensador en paralelo con la bobina}]
+La carga del levitador es una \textbf{bobina real}: su inductancia $L$ y la resistencia $R$ del
+hilo del devanado no son dos componentes separados, sino propiedades repartidas a lo largo del
+mismo conductor. Por eso no existe ningún nodo accesible ``entre $L$ y $R$'', y un condensador
+solo puede aparecer en paralelo con el \textbf{conjunto} $L$+$R$. Caben dos situaciones, con un
+sentido físico muy distinto.
+
+\textbf{(a) Condensador parásito: modelo completo de la bobina real.} Entre espiras y entre capas
+del devanado hay conductores próximos separados por un aislante, lo que forma una
+\textbf{capacidad parásita} $C_p$ (típicamente de decenas a cientos de pF). El modelo completo de
+la bobina real la sitúa en paralelo con la rama $L$--$R$:
 
 \begin{center}
 \begin{circuitikz}[scale=0.9, european]
-\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,2.6) to[L, l=$L$] (3,2.6);
-\draw (3,2.6) to[C, l=$C$] (3,0) -- (0,0);
-\draw (3,2.6) -- (5,2.6) to[R, l=$R$] (5,0) -- (3,0);
+\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,2.6) -- (3,2.6);
+\draw (3,2.6) to[L, l=$L$] (3,1.3) to[R, l=$R$] (3,0) -- (0,0);
+\draw (3,2.6) -- (5,2.6) to[C, l=$C_p$] (5,0) -- (3,0);
+\draw[dashed] (2.2,-0.3) rectangle (6.4,2.9);
+\node[font=\scriptsize] at (4.3,3.15) {bobina real};
 \end{circuitikz}
 \end{center}
 
-Empleando el divisor de tensión formado por $Z_1=Ls$ y $Z_2=R\,\big/(1+RCs)$ (la propia red
-R-C),
-
+$C_p$ fija la \textbf{frecuencia de autorresonancia} de la bobina,
 \begin{equation}
-V_R(s) = d(s)\,V_{CC}\cdot\frac{Z_2(s)}{Z_1(s)+Z_2(s)}
-\;\Longrightarrow\;
-\dfrac{I_R(s)}{d(s)} = \dfrac{V_{CC}}{LCR\,s^2+Ls+R}.
+f_{SR}=\frac{1}{2\pi\sqrt{L\,C_p}},
 \end{equation}
+por encima de la cual deja de comportarse como una bobina (para $L\simeq 6{,}3\,\mathrm{mH}$ y
+$C_p\simeq 100\,\mathrm{pF}$, $f_{SR}\approx 200\,\mathrm{kHz}$). Como el puente impone la tensión
+en bornes y $C_p$ está en paralelo con esa fuente, la corriente por la rama $L$--$R$ \textbf{no
+cambia}: sigue valiendo $I_L(s)/d(s)=V_{CC}/(Ls+R)$, y el modelo promediado anterior sigue siendo
+válido. $C_p$ solo se manifiesta en los \textbf{flancos de conmutación}: en cada uno, el puente
+debe cargar o descargar $C_p$ de golpe, lo que produce picos de corriente, oscilaciones
+(\emph{ringing}) con las inductancias parásitas del cableado y emisiones EMI. Es un efecto de
+compatibilidad electromagnética y de esfuerzo de los interruptores, no de dinámica del lazo de
+control.
 
-A diferencia del caso $L,R$ anterior, esta \FdT{} es de \textbf{segundo orden}: el condensador
-añade un polo extra y, según los valores de $L$, $C$ y $R$, la respuesta puede llegar a
-presentar sobreoscilación --- algo que la respuesta puramente exponencial de un $L,R$ simple
-nunca muestra. En régimen permanente ($s\to0$) se recupera el mismo tipo de resultado que antes,
-$\overline{I}_R=V_{CC}D/R$.
+\textbf{(b) Condensador añadido en paralelo con la bobina.} Colocar un condensador $C$
+directamente en bornes de la bobina equivale a colocarlo en bornes del puente, que es una fuente
+de tensión PWM rígida: \textbf{no filtra nada} (su tensión es la propia onda cuadrada impuesta) y
+solo agrava el problema de (a), con picos de corriente y pérdidas del orden de $C V_{CC}^2 f$ en
+los interruptores. Para que un condensador añadido tenga sentido hace falta una
+\textbf{inductancia de filtro} $L_f$ en serie que lo separe del puente, formando un filtro $L_fC$
+cuya salida alimenta la bobina:
+
+\begin{center}
+\begin{circuitikz}[scale=0.9, european]
+\draw (0,0) to[sV, l=$d\cdot V_{CC}$] (0,2.6) to[L, l=$L_f$] (3,2.6);
+\draw (3,2.6) to[C, l=$C$] (3,0) -- (0,0);
+\draw (3,2.6) -- (5,2.6) to[L, l=$L$] (5,1.3) to[R, l=$R$] (5,0) -- (3,0);
+\end{circuitikz}
+\end{center}
+
+Empleando el divisor de tensión formado por $Z_1=L_fs$ y
+$Z_2=(Ls+R)\,\big/\big(1+Cs(Ls+R)\big)$ (el condensador en paralelo con la bobina), y dividiendo
+la tensión $V_C$ entre la impedancia de la bobina,
+\begin{equation}
+\dfrac{I_L(s)}{d(s)} = \dfrac{V_{CC}}{L_fLC\,s^3+L_fRC\,s^2+(L_f+L)\,s+R}.
+\end{equation}
+La \FdT{} pasa a ser de \textbf{tercer orden}: el filtro $L_fC$ añade dos polos que, según los
+valores, pueden dar una resonancia poco amortiguada y sobreoscilación --- algo que la respuesta
+puramente exponencial de un $L,R$ simple nunca muestra. En régimen permanente ($s\to0$) se
+recupera $\overline{I}_L=V_{CC}D/R$. Este esquema \textbf{no} se usa en el levitador: la propia
+inductancia de la bobina ya filtra la corriente, que es la variable que interesa controlar, y el
+filtro solo añadiría coste, pérdidas y dinámica no deseada. Es, en cambio, el esquema habitual de
+los convertidores DC-DC de propósito general (\emph{buck}), cuya carga es resistiva: haciendo
+$L=0$ se obtiene $I_R(s)/d(s)=V_{CC}/(L_fRC\,s^2+L_fs+R)$, de segundo orden.
+
+Lo que sí se coloca a veces en bornes de una bobina conmutada es una red \textbf{\emph{snubber}
+RC} (un condensador con una resistencia en serie), cuyo objetivo es amortiguar el
+\emph{ringing} de los flancos descrito en (a), sin alterar la dinámica de control.
 \end{notabox}
 
 \subsection{De la teoría al integrado: el driver de puente completo Allegro A4973}
